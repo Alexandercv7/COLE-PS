@@ -1,0 +1,5 @@
+# Para `wrangler dev` (Workers local). Requiere una base Neon.
+JWT_SECRET=cambie-esta-clave-por-una-larga-y-aleatoria-32+
+DATABASE_URL=postgresql://usuario:clave@host/db?sslmode=require
+ENVIRONMENT=development
+FECHA_SISTEMA=2026-12-05

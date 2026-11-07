@@ -1,0 +1,38 @@
+# SGP-MPS 2027
+
+Sistema de Gestión de Pagos de la I.E.P. «María del Perpetuo Socorro» (Grupo 4, UPN). Aplicación web para controlar matrículas y pagos 2027 por grado.
+
+**Estado:** Sprint 1 (módulos M01 Matrícula y M02 Estudiantes, más acceso, auditoría, vacantes, estado de cuenta y carga histórica). Pagos, morosidad, BI e IA se agregan en los sprints siguientes.
+
+## Estructura
+
+```
+apps/api    API (Hono + TypeScript + Drizzle ORM). Corre en Node (local/VPS) y en Cloudflare Workers.
+apps/web    Interfaz (React + TypeScript + Vite). Se publica en Cloudflare Pages.
+docs        Guías: uso local, despliegue, avance del sprint, notas de diseño.
+```
+
+## Inicio rápido
+
+Requisitos: Node 20 o superior. No requiere instalar base de datos.
+
+```bash
+npm run setup     # instala dependencias, crea apps/api/.env, migra y carga datos iniciales
+npm run dev       # API en :8787 y web en :5173
+```
+
+Abra http://localhost:5173 e ingrese con el DNI `10000003`, perfil *Administración*, contraseña `Demo2027!`.
+
+Más detalle en [docs/GUIA_LOCAL.md](docs/GUIA_LOCAL.md). Despliegue en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
+
+## Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `npm run setup` | Primera instalación completa |
+| `npm run dev` | API y web con recarga automática |
+| `npm test` | 31 pruebas automáticas (reglas y API con base en memoria) |
+| `npm run typecheck` | Verificación de tipos de API y web |
+| `npm run build` | Compila la web (`apps/web/dist`) |
+| `npm run db:reset` | Reinicia la base local con datos de demostración (detenga `npm run dev` antes) |
+| `npm run db:migrate` | Aplica migraciones pendientes |

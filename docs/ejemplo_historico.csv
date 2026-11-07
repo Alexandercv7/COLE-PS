@@ -1,0 +1,6 @@
+dni,apellidosNombres,fechaNacimiento,anio,grado,seccion,estado,apoderadoDni,apoderadoNombres,apoderadoCelular,parentesco
+80000001,rojas  luna ana,15/03/2018,2026,1.° primaria,A,PROMOVIDO,41000001,Luna Pérez Carmen,911222333,MADRE
+80000001,ROJAS LUNA ANA,2018-03-15,2026,1.° PRIMARIA,A,PROMOVIDO,,,,
+123,SIN DNI VALIDO,2018-03-15,2026,1.° PRIMARIA,A,PROMOVIDO,,,,
+80000002,VEGA SOTO LUIS,no-fecha,2026,2.° PRIMARIA,B,PROMOVIDO,,,,
+80000003,CRUZ MAMANI ELSA,2017-07-01,2026,2.° PRIMARIA,B,PROMOVIDO,,,,

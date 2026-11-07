@@ -1,0 +1,36 @@
+import { useState } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { guardarSesion, leerSesion, type Usuario } from "./api";
+import Layout from "./Layout";
+import Login from "./pages/Login";
+import Estudiantes from "./pages/Estudiantes";
+import EstudianteForm from "./pages/EstudianteForm";
+import Aulas from "./pages/Aulas";
+import Auditoria from "./pages/Auditoria";
+import Migracion from "./pages/Migracion";
+
+export default function App() {
+  const [sesion, setSesion] = useState(leerSesion());
+  const entrar = (s: { token: string; usuario: Usuario }) => { guardarSesion(s); setSesion(s); };
+  const salir = () => { guardarSesion(null); setSesion(null); };
+
+  if (!sesion) return (
+    <Routes>
+      <Route path="/login" element={<Login onEntrar={entrar} />} />
+      <Route path="*" element={<Navigate to="/login" replace />} />
+    </Routes>
+  );
+  return (
+    <Routes>
+      <Route element={<Layout usuario={sesion.usuario} onSalir={salir} />}>
+        <Route path="/estudiantes" element={<Estudiantes usuario={sesion.usuario} />} />
+        <Route path="/estudiantes/nuevo" element={<EstudianteForm usuario={sesion.usuario} />} />
+        <Route path="/estudiantes/:id" element={<EstudianteForm usuario={sesion.usuario} />} />
+        <Route path="/aulas" element={<Aulas />} />
+        <Route path="/auditoria" element={<Auditoria />} />
+        <Route path="/migracion" element={<Migracion />} />
+        <Route path="*" element={<Navigate to="/estudiantes" replace />} />
+      </Route>
+    </Routes>
+  );
+}

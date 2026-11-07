@@ -1,0 +1,209 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { api, ErrorApi, type Usuario } from "../api";
+
+const vacio = {
+  dni: "", apellidosNombres: "", fechaNacimiento: "", condicion: "NUEVO", solicitaVacanteReservada: false, deuda2026: 0,
+  apoderado: { dni: "", nombres: "", celular: "", email: "", parentesco: "Madre" },
+};
+
+export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const puedeEditar = ["PROMOTORIA", "DIRECCION", "ADMINISTRACION"].includes(usuario.rol);
+  const [cat, setCat] = useState<any>(null);
+  const [f, setF] = useState<any>(vacio);
+  const [codigo, setCodigo] = useState("Se genera al guardar");
+  const [nivelId, setNivelId] = useState(0);
+  const [gradoId, setGradoId] = useState(0);
+  const [aulaId, setAulaId] = useState(0);
+  const [mat, setMat] = useState<any>(null);
+  const [estadoCuenta, setEstadoCuenta] = useState<any>(null);
+  const [errores, setErrores] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState<{ tipo: "ok" | "error" | "info"; texto: string; lista?: string[] } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const estudianteId = id ? Number(id) : null;
+
+  const cargarCatalogo = useCallback(() => api("GET", "/api/catalogo").then(setCat), []);
+  const cargarMatricula = useCallback(async (matriculaId: number) => {
+    const m = await api("GET", `/api/matriculas/${matriculaId}`);
+    setMat(m);
+    setEstadoCuenta(m.matricula.estado === "CONFIRMADA" ? await api("GET", `/api/matriculas/${matriculaId}/estado-cuenta`) : null);
+  }, []);
+
+  const cargarEstudiante = useCallback(async (eid: number) => {
+    const e = await api("GET", `/api/estudiantes/${eid}`);
+    const ap = e.apoderados[0];
+    setCodigo(e.codigo);
+    setF({
+      dni: e.dni, apellidosNombres: e.apellidosNombres, fechaNacimiento: e.fechaNacimiento, condicion: e.condicion,
+      solicitaVacanteReservada: e.solicitaVacanteReservada, deuda2026: Number(e.deuda2026),
+      apoderado: ap ? { dni: ap.dni, nombres: ap.nombres, celular: ap.celular ?? "", email: ap.email ?? "", parentesco: ap.parentesco } : vacio.apoderado,
+    });
+    const vig = e.matriculas.find((m: any) => m.anio === 2027 && m.estado !== "ANULADA");
+    if (vig) await cargarMatricula(vig.id); else { setMat(null); setEstadoCuenta(null); }
+  }, [cargarMatricula]);
+
+  useEffect(() => { cargarCatalogo(); }, [cargarCatalogo]);
+  useEffect(() => { if (estudianteId) cargarEstudiante(estudianteId).catch((e) => setMsg({ tipo: "error", texto: e.message })); }, [estudianteId, cargarEstudiante]);
+
+  // Al abrir una matrícula existente, reflejar su aula en los selectores.
+  useEffect(() => {
+    if (!cat || !mat) return;
+    const aula = cat.aulas.find((a: any) => a.id === mat.matricula.aulaId);
+    if (aula) { setAulaId(aula.id); setGradoId(aula.gradoId); setNivelId(cat.grados.find((g: any) => g.id === aula.gradoId)?.nivelId ?? 0); }
+  }, [cat, mat]);
+
+  const grados = useMemo(() => cat?.grados.filter((g: any) => g.nivelId === nivelId) ?? [], [cat, nivelId]);
+  const aulas = useMemo(() => cat?.aulas.filter((a: any) => a.gradoId === gradoId) ?? [], [cat, gradoId]);
+  const aulaSel = cat?.aulas.find((a: any) => a.id === aulaId);
+  const bloqueado = !puedeEditar || mat?.matricula.estado === "CONFIRMADA";
+  const set = (k: string, v: unknown) => setF((p: any) => ({ ...p, [k]: v }));
+  const setAp = (k: string, v: string) => setF((p: any) => ({ ...p, apoderado: { ...p.apoderado, [k]: v } }));
+
+  function validar() {
+    const e: Record<string, string> = {};
+    if (!/^\d{8}$/.test(f.dni)) e.dni = "El DNI debe tener 8 dígitos.";
+    if (f.apellidosNombres.trim().length < 5) e.apellidosNombres = "Ingrese apellidos y nombres.";
+    if (!f.fechaNacimiento) e.fechaNacimiento = "Ingrese la fecha de nacimiento.";
+    if (!/^\d{8}$/.test(f.apoderado.dni)) e.apDni = "El DNI del apoderado debe tener 8 dígitos.";
+    if (f.apoderado.nombres.trim().length < 3) e.apNombres = "Ingrese el nombre del apoderado.";
+    if (f.apoderado.celular && !/^9\d{8}$/.test(f.apoderado.celular)) e.apCelular = "9 dígitos, empieza con 9.";
+    if (!aulaId && !mat) e.aula = "Seleccione nivel, grado y aula.";
+    setErrores(e); return Object.keys(e).length === 0;
+  }
+
+  async function guardar() {
+    setMsg(null); if (!validar()) { setMsg({ tipo: "error", texto: "Revise los campos marcados." }); return; }
+    setOcupado(true);
+    try {
+      const cuerpo = { ...f, deuda2026: Number(f.deuda2026) || 0 };
+      let eid = estudianteId;
+      if (eid) await api("PUT", `/api/estudiantes/${eid}`, cuerpo);
+      else { const r = await api("POST", "/api/estudiantes", cuerpo); eid = r.id; setCodigo(r.codigo); }
+      if (!mat && aulaId) await api("POST", "/api/matriculas", { estudianteId: eid, aulaId });
+      await cargarCatalogo();
+      setMsg({ tipo: "ok", texto: "Estudiante guardado. Marque los documentos presentados y confirme la matrícula." });
+      if (!estudianteId) nav(`/estudiantes/${eid}`, { replace: true }); else await cargarEstudiante(eid!);
+    } catch (e) {
+      if (e instanceof ErrorApi && e.datos?.campo === "dni") setErrores({ dni: e.message });
+      setMsg({ tipo: "error", texto: (e as Error).message });
+    } finally { setOcupado(false); }
+  }
+
+  async function marcarDocumento(documento: string, presente: boolean) {
+    if (!mat) return;
+    try {
+      await api("PUT", `/api/matriculas/${mat.matricula.id}/documentos`, { documentos: { [documento]: presente } });
+      await cargarMatricula(mat.matricula.id);
+    } catch (e) { setMsg({ tipo: "error", texto: (e as Error).message }); }
+  }
+  async function procede(v: boolean) {
+    if (!mat) return;
+    await api("PUT", `/api/matriculas/${mat.matricula.id}/documentos`, { documentos: {}, procedeOtraIe: v });
+    await cargarMatricula(mat.matricula.id);
+  }
+
+  async function confirmar() {
+    if (!mat) return; setMsg(null); setOcupado(true);
+    try {
+      const r = await api("POST", `/api/matriculas/${mat.matricula.id}/confirmar`);
+      setMsg({ tipo: "ok", texto: `Matrícula ${r.tipo === "EXTEMPORANEA" ? "extemporánea " : ""}confirmada${r.vacanteReservada ? " en vacante reservada (Ley N.° 32289)" : ""}. Se generó el estado de cuenta.` });
+      await Promise.all([cargarMatricula(mat.matricula.id), cargarCatalogo()]);
+    } catch (e) {
+      if (e instanceof ErrorApi && e.datos?.bloqueos) setMsg({ tipo: "error", texto: "No se puede confirmar la matrícula:", lista: e.datos.bloqueos.map((b: any) => b.mensaje) });
+      else setMsg({ tipo: "error", texto: (e as Error).message });
+      await cargarMatricula(mat.matricula.id);
+    } finally { setOcupado(false); }
+  }
+
+  async function anular() {
+    const motivo = window.prompt("Motivo de la anulación (mínimo 5 caracteres):");
+    if (!motivo || !mat) return;
+    try { await api("POST", `/api/matriculas/${mat.matricula.id}/anular`, { motivo }); setMsg({ tipo: "info", texto: "Matrícula anulada." }); setMat(null); setEstadoCuenta(null); await cargarCatalogo(); }
+    catch (e) { setMsg({ tipo: "error", texto: (e as Error).message }); }
+  }
+
+  const obligatorios = mat?.checklist.filter((c: any) => c.obligatorio) ?? [];
+  const faltan = obligatorios.filter((c: any) => !c.presente).length;
+  const confirmada = mat?.matricula.estado === "CONFIRMADA";
+  const pct = aulaSel?.porcentaje ?? 0;
+
+  return (<>
+    <div className="cabecera">
+      <div><h1>Estudiantes y Matrícula</h1><div className="miga">Inicio › Estudiantes › {estudianteId ? f.apellidosNombres || "Estudiante" : "Nuevo estudiante"} · Matrícula 2027</div></div>
+      <div className="acciones">
+        <button className="btn" onClick={() => nav("/estudiantes")}>Volver al listado</button>
+        {puedeEditar && !confirmada && <button className="btn primario" onClick={guardar} disabled={ocupado}>Guardar estudiante</button>}
+        {puedeEditar && mat?.matricula.estado === "BORRADOR" && <button className="btn ok" onClick={confirmar} disabled={ocupado}>Confirmar matrícula</button>}
+        {puedeEditar && mat && ["PROMOTORIA", "DIRECCION"].includes(usuario.rol) && <button className="btn" onClick={anular}>Anular matrícula</button>}
+      </div>
+    </div>
+    <div className="contenido">
+      {msg && <div className={`aviso ${msg.tipo}`} role="status" style={{ marginTop: 0, marginBottom: 14 }}>{msg.texto}{msg.lista && <ul>{msg.lista.map((l) => <li key={l}>{l}</li>)}</ul>}</div>}
+      <div className="rejilla">
+        <div>
+          <section className="tarjeta"><h2>A. Datos del estudiante <span className="chip">{{ NUEVO: "Nuevo", ANTIGUO: "Antiguo", REINGRESANTE: "Reingresante" }[f.condicion as string]}</span></h2>
+            <div className="cuerpo"><div className="campos">
+              <div className="campo"><label>Código</label><input value={codigo} disabled /></div>
+              <div className="campo"><label htmlFor="dni">DNI</label><input id="dni" inputMode="numeric" maxLength={8} value={f.dni} disabled={bloqueado} onChange={(e) => set("dni", e.target.value.replace(/\D/g, ""))} />{errores.dni && <span className="error-campo">{errores.dni}</span>}</div>
+              <div className="campo"><label htmlFor="cond">Condición</label><select id="cond" value={f.condicion} disabled={bloqueado} onChange={(e) => set("condicion", e.target.value)}><option value="NUEVO">Nuevo</option><option value="ANTIGUO">Antiguo</option><option value="REINGRESANTE">Reingresante</option></select></div>
+              <div className="campo c4"><label htmlFor="nom">Apellidos y nombres</label><input id="nom" value={f.apellidosNombres} disabled={bloqueado} onChange={(e) => set("apellidosNombres", e.target.value)} />{errores.apellidosNombres && <span className="error-campo">{errores.apellidosNombres}</span>}</div>
+              <div className="campo"><label htmlFor="fn">Fecha de nacimiento</label><input id="fn" type="date" value={f.fechaNacimiento} disabled={bloqueado} onChange={(e) => set("fechaNacimiento", e.target.value)} />{errores.fechaNacimiento && <span className="error-campo">{errores.fechaNacimiento}</span>}</div>
+              <div className="campo"><label htmlFor="niv">Nivel</label><select id="niv" value={nivelId} disabled={bloqueado || !!mat} onChange={(e) => { setNivelId(Number(e.target.value)); setGradoId(0); setAulaId(0); }}><option value={0}>Seleccione</option>{cat?.niveles.map((n: any) => <option key={n.id} value={n.id}>{n.nombre}</option>)}</select></div>
+              <div className="campo"><label htmlFor="gr">Grado</label><select id="gr" value={gradoId} disabled={bloqueado || !!mat || !nivelId} onChange={(e) => { setGradoId(Number(e.target.value)); setAulaId(0); }}><option value={0}>Seleccione</option>{grados.map((g: any) => <option key={g.id} value={g.id}>{g.nombre}</option>)}</select></div>
+              <div className="campo"><label htmlFor="au">Aula</label><select id="au" value={aulaId} disabled={bloqueado || !!mat || !gradoId} onChange={(e) => setAulaId(Number(e.target.value))}><option value={0}>Seleccione</option>{aulas.map((a: any) => <option key={a.id} value={a.id}>{a.codigo} · Sección {a.seccion} · {a.vacantesDisponibles} vac.</option>)}</select>{errores.aula && <span className="error-campo">{errores.aula}</span>}</div>
+              {f.condicion === "ANTIGUO" && <div className="campo c3"><label htmlFor="deu">Deuda 2026 (S/)</label><input id="deu" type="number" min={0} step="0.01" value={f.deuda2026} disabled={bloqueado} onChange={(e) => set("deuda2026", e.target.value)} /></div>}
+              <div className="campo c6"><label className="check" style={{ padding: 0 }}><input type="checkbox" checked={f.solicitaVacanteReservada} disabled={bloqueado} onChange={(e) => set("solicitaVacanteReservada", e.target.checked)} /> La familia solicita una vacante reservada (Ley N.° 32289). El sistema no determina la condición de discapacidad.</label></div>
+            </div></div></section>
+
+          <section className="tarjeta"><h2>B. Datos del apoderado <span className="chip">Principal</span></h2>
+            <div className="cuerpo"><div className="campos">
+              <div className="campo"><label htmlFor="adni">DNI</label><input id="adni" inputMode="numeric" maxLength={8} value={f.apoderado.dni} disabled={bloqueado} onChange={(e) => setAp("dni", e.target.value.replace(/\D/g, ""))} />{errores.apDni && <span className="error-campo">{errores.apDni}</span>}</div>
+              <div className="campo c3"><label htmlFor="anom">Nombres y apellidos</label><input id="anom" value={f.apoderado.nombres} disabled={bloqueado} onChange={(e) => setAp("nombres", e.target.value)} />{errores.apNombres && <span className="error-campo">{errores.apNombres}</span>}</div>
+              <div className="campo"><label htmlFor="par">Parentesco</label><select id="par" value={f.apoderado.parentesco} disabled={bloqueado} onChange={(e) => setAp("parentesco", e.target.value)}>{["Madre", "Padre", "Abuelo/a", "Tío/a", "Tutor legal", "Otro"].map((p) => <option key={p}>{p}</option>)}</select></div>
+              <div className="campo c3"><label htmlFor="cel">Celular</label><input id="cel" inputMode="numeric" maxLength={9} value={f.apoderado.celular} disabled={bloqueado} onChange={(e) => setAp("celular", e.target.value.replace(/\D/g, ""))} />{errores.apCelular && <span className="error-campo">{errores.apCelular}</span>}</div>
+              <div className="campo c3"><label htmlFor="mail">Correo electrónico</label><input id="mail" type="email" value={f.apoderado.email} disabled={bloqueado} onChange={(e) => setAp("email", e.target.value)} /></div>
+            </div></div></section>
+
+          {estadoCuenta && <section className="tarjeta"><h2>E. Estado de cuenta 2027 <span className="chip verde">Generado</span></h2>
+            <table><thead><tr><th>Concepto</th><th>Vencimiento</th><th style={{ textAlign: "right" }}>Monto S/</th><th>Estado</th></tr></thead><tbody>
+              {estadoCuenta.cuotas.map((c: any) => <tr key={c.id}><td>{c.concepto === "CUOTA" ? `Cuota ${String(c.numero).padStart(2, "0")}` : c.concepto === "MATRICULA" ? "Matrícula" : "Pack de Módulos"}</td><td>{c.vencimiento.split("-").reverse().join("/")}</td><td style={{ textAlign: "right" }}>{Number(c.montoBase).toFixed(2)}</td><td><span className="chip">{c.estado === "PENDIENTE" ? "Pendiente" : c.estado}</span></td></tr>)}
+            </tbody></table>
+            <div className="cuerpo pie" style={{ marginTop: 0 }}>Pensiones: S/ {estadoCuenta.resumen.totalPensiones.toFixed(2)} · Total del estado de cuenta: S/ {estadoCuenta.resumen.total.toFixed(2)}</div></section>}
+        </div>
+
+        <div>
+          <section className="tarjeta"><h2>C. Checklist documental {mat && <span className="chip naranja" style={faltan === 0 ? { background: "#e2f0d9", color: "#38761d" } : undefined}>{obligatorios.length - faltan} de {obligatorios.length}</span>}</h2>
+            <div className="cuerpo">
+              {!mat && <div className="aviso info" style={{ marginTop: 0 }}>Guarde el estudiante con su aula para habilitar el checklist.</div>}
+              {mat && (<>
+                <label className="check"><input type="checkbox" checked={mat.matricula.procedeOtraIe} disabled={bloqueado} onChange={(e) => procede(e.target.checked)} /> Procede de otra I.E.</label>
+                {mat.checklist.map((c: any) => (
+                  <label key={c.documento} className={`check ${c.obligatorio ? "" : "off"}`}>
+                    <input type="checkbox" checked={c.presente} disabled={bloqueado} onChange={(e) => marcarDocumento(c.documento, e.target.checked)} />
+                    {c.nombre}{c.obligatorio ? "" : " (no requerido)"}
+                  </label>))}
+                {!confirmada && (faltan > 0
+                  ? <div className="aviso error">Faltan {faltan} documento(s) obligatorio(s). La matrícula no se puede confirmar hasta completarlos.</div>
+                  : <div className="aviso ok">Documentación completa.</div>)}
+                {mat.bloqueos.filter((b: any) => b.codigo !== "DOCUMENTOS_FALTANTES").length > 0 && !confirmada &&
+                  <div className="aviso error">Otros impedimentos:<ul>{mat.bloqueos.filter((b: any) => b.codigo !== "DOCUMENTOS_FALTANTES").map((b: any) => <li key={b.codigo}>{b.mensaje}</li>)}</ul></div>}
+                {confirmada && <div className="aviso ok">Matrícula {mat.matricula.tipo === "EXTEMPORANEA" ? "extemporánea " : ""}confirmada el {mat.matricula.fechaConfirmacion.split("-").reverse().join("/")}.</div>}
+              </>)}
+            </div></section>
+
+          <section className="tarjeta"><h2>D. Vacantes y aforo</h2>
+            <div className="cuerpo">
+              {!aulaSel ? <div className="pie" style={{ marginTop: 0 }}>Seleccione un aula para ver su ocupación.</div> : (<>
+                <div style={{ display: "flex", justifyContent: "space-between" }}><span>Ocupación del aula {aulaSel.codigo}</span><strong style={{ fontSize: 20 }}>{aulaSel.total} / {aulaSel.aforo}</strong></div>
+                <div className={`barra ${pct >= 100 ? "lleno" : pct >= 90 ? "casi" : ""}`} style={{ margin: "8px 0" }}><div style={{ width: `${Math.min(pct, 100)}%` }} /></div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}><span>Vacantes disponibles: <b>{aulaSel.vacantesDisponibles}</b></span><b style={{ color: "var(--claro)" }}>{pct} %</b></div>
+                <div className="pie">Regulares libres: {aulaSel.vacantesRegulares} · Reservadas libres: {aulaSel.vacantesReservadas}<br />Reserva mínima Ley N.° 32289: {aulaSel.reserva} vacantes por aula.</div>
+              </>)}
+            </div></section>
+        </div>
+      </div>
+    </div>
+  </>);
+}

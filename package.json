@@ -1,0 +1,25 @@
+{
+  "name": "sgp-mps-2027",
+  "private": true,
+  "version": "0.2.0",
+  "description": "SGP-MPS 2027 — Sistema de Gestión de Pagos, BI y Asistente de IA (I.E.P. María del Perpetuo Socorro)",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "setup": "node -e \"const fs=require('fs');const p='apps/api/.env';if(!fs.existsSync(p)){fs.copyFileSync('apps/api/.env.example',p);console.log('Creado apps/api/.env')}\" && npm install && npm run db:migrate && npm run db:seed",
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev -w apps/api\" \"npm run dev -w apps/web\"",
+    "db:migrate": "npm run db:migrate -w apps/api",
+    "db:seed": "npm run db:seed -w apps/api",
+    "db:reset": "npm run db:reset -w apps/api",
+    "test": "npm run test -w apps/api",
+    "typecheck": "npm run typecheck -w apps/api && npm run typecheck -w apps/web",
+    "build": "npm run build -w apps/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,12 @@
+name = "sgp-mps-2027-api"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[vars]
+ENVIRONMENT = "production"
+# Dominio del frontend (Cloudflare Pages). Varios separados por coma.
+CORS_ORIGIN = "https://sgp-mps-2027.pages.dev"
+
+# Secretos (no van aquí). Cárguelos con:
+#   npx wrangler secret put DATABASE_URL
+#   npx wrangler secret put JWT_SECRET
