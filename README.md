@@ -46,7 +46,7 @@ El detalle del guion y la cobertura está en [docs/DEMO_50.md](docs/DEMO_50.md).
 |---|---|
 | `npm run setup` | Primera instalación completa |
 | `npm run dev` | API y web con recarga automática |
-| `npm test` | 31 pruebas automáticas (reglas y API con base en memoria) |
+| `npm test` | 39 pruebas automáticas (reglas, API, pagos, descuentos, deudas y BI) |
 | `npm run typecheck` | Verificación de tipos de API y web |
 | `npm run build` | Compila la web (`apps/web/dist`) |
 | `npm run db:reset` | Reinicia la base local con datos de demostración (detenga `npm run dev` antes) |
