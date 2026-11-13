@@ -26,8 +26,12 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!fechaCorte) return;
+    let activo = true;
     const qs = new URLSearchParams({ fechaCorte, ...(gradoId ? { gradoId } : {}), ...(aulaId ? { aulaId } : {}) }).toString();
-    api("GET", `/api/bi/resumen?${qs}`).then(setD).catch((e) => setError(e.message));
+    api("GET", `/api/bi/resumen?${qs}`)
+      .then((r) => { if (activo) setD(r); })
+      .catch((e) => { if (activo) setError(e.message); });
+    return () => { activo = false; };
   }, [fechaCorte, gradoId, aulaId]);
 
   const aulas = (catalogo?.aulas ?? []).filter((a: any) => !gradoId || String(a.gradoId) === gradoId);

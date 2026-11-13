@@ -22,8 +22,12 @@ export default function Deudas() {
 
   useEffect(() => {
     if (!fechaCorte) return;
+    let activo = true;
     const qs = new URLSearchParams({ fechaCorte, ...(gradoId ? { gradoId } : {}), ...(aulaId ? { aulaId } : {}), ...(tramo ? { tramo } : {}) }).toString();
-    api("GET", `/api/deudas?${qs}`).then(setD).catch((e) => setError(e.message));
+    api("GET", `/api/deudas?${qs}`)
+      .then((r) => { if (activo) setD(r); })
+      .catch((e) => { if (activo) setError(e.message); });
+    return () => { activo = false; };
   }, [fechaCorte, gradoId, aulaId, tramo]);
 
   const aulas = (catalogo?.aulas ?? []).filter((a: any) => !gradoId || String(a.gradoId) === gradoId);
