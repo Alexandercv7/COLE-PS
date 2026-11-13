@@ -18,7 +18,7 @@ Fecha de corte: 07/11/2026 (fin de la Semana 3). Referencias: Product Backlog, S
 | 14–16 | Business Intelligence | Semanas 5–6 | Implementado para demo | `routes/bi.ts`, `Dashboard.tsx` |
 | 17–22 | Asistente de IA | Semanas 6–7 | Pendiente | — |
 
-Este código es la base técnica de los módulos M01 y M02. Cada historia pasa a «Terminada» cuando el equipo la valide con la Institución en la revisión del sprint; las filas marcadas como implementadas indican que el código existe y supera las pruebas automáticas.
+Este código es la base técnica de los módulos M01 a M05. Cada historia pasa a «Terminada» cuando el equipo la valide con la Institución en la revisión del sprint; las filas marcadas como implementadas indican que el código existe y supera las pruebas automáticas.
 
 ## Próximo trabajo
 1. Validar el catálogo de aulas y el checklist con la Institución.
