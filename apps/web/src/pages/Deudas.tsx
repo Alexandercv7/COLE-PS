@@ -76,14 +76,14 @@ export default function Deudas() {
         </div>
 
         <div className="tarjeta"><h2>Detalle de cuotas vencidas</h2><table>
-          <thead><tr><th>Estudiante</th><th>DNI</th><th>Grado / Aula</th><th>Concepto</th><th>Vencimiento</th><th>Días</th><th>Saldo</th><th>Tramo</th></tr></thead>
+          <thead><tr><th>Estudiante</th><th>Grado / Aula</th><th>Concepto</th><th>Vencimiento</th><th>Días</th><th>Saldo</th><th>Tramo</th></tr></thead>
           <tbody>{d.filas.map((f: any) => <tr key={f.cuotaId}>
-            <td><b>{f.estudiante}</b></td><td>{f.dni}</td><td>{f.grado} / {f.aula}</td>
+            <td><b>{f.estudiante}</b></td><td>{f.grado} / {f.aula}</td>
             <td>{f.concepto === "CUOTA" ? `Cuota ${String(f.numero).padStart(2, "0")}` : f.concepto}</td>
             <td>{fecha(f.vencimiento)}</td><td>{f.diasAtraso}</td><td><b>{money(f.saldo)}</b></td>
             <td><span className={`chip ${f.tramo === "61+" ? "rojo" : f.tramo === "31-60" ? "naranja" : ""}`}>{f.tramo}</span></td>
           </tr>)}
-            {!d.filas.length && <tr><td colSpan={8} style={{ textAlign: "center", color: "var(--suave)" }}>No hay cuotas vencidas con los filtros seleccionados.</td></tr>}</tbody></table></div>
+            {!d.filas.length && <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--suave)" }}>No hay cuotas vencidas con los filtros seleccionados.</td></tr>}</tbody></table></div>
       </>)}
     </div>
   </>);
