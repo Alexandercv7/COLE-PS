@@ -1,5 +1,7 @@
 # Demo T1 — cobertura del 50 %
 
+Commit: `63ea01d` · tag: `demo-t1-50` · repositorio: <https://github.com/Alexandercv7/COLE-PS>
+
 ## Alcance demostrable
 
 La línea base del EDT pondera los bloques 3.2 (módulos transaccionales), 4.1 (Business Intelligence) y 4.2 (asistente de IA) con 148 HH. Para esta demo se implementaron y se pueden recorrer:
