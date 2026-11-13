@@ -2,11 +2,11 @@ import { NavLink, Outlet } from "react-router-dom";
 import type { Rol, Usuario } from "./api";
 
 const MODULOS: { ruta?: string; texto: string; roles?: Rol[]; sprint?: string }[] = [
-  { texto: "Dashboard BI", sprint: "Sprint 3" },
+  { ruta: "/dashboard", texto: "Dashboard BI" },
   { ruta: "/estudiantes", texto: "Estudiantes y Matrícula" },
   { ruta: "/aulas", texto: "Vacantes y Aforo" },
-  { texto: "Pagos y Descuentos", sprint: "Semana 5" },
-  { texto: "Deudas y Morosidad", sprint: "Semana 6" },
+  { ruta: "/pagos", texto: "Pagos y Descuentos" },
+  { ruta: "/deudas", texto: "Deudas y Morosidad" },
   { texto: "Asistente IA", sprint: "Sprint 3" },
   { ruta: "/migracion", texto: "Carga histórica", roles: ["PROMOTORIA", "DIRECCION", "SOPORTE"] },
   { ruta: "/auditoria", texto: "Auditoría", roles: ["PROMOTORIA", "DIRECCION", "SOPORTE"] },

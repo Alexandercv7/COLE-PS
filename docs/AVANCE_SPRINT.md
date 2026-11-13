@@ -13,9 +13,9 @@ Fecha de corte: 07/11/2026 (fin de la Semana 3). Referencias: Product Backlog, S
 | 5 | Matrícula con checklist y deuda 2026 | Semana 4 · M02 | Implementado y probado | `routes/matriculas.ts`, `lib/rules.ts` |
 | 6 | Vacantes y aforo | Semana 4 · M02 | Implementado y probado (también en la base) | trigger `0001_trigger_aforo.sql` |
 | 7 | Estado de cuenta | Semana 4 · M02 | Generación y consulta; sin pagos aún | `generarEstadoCuenta`, bloque E |
-| 8–11 | Pagos, vouchers, descuentos | Desde 13/11 · M03 | Pendiente | — |
-| 12–13 | Deudas y morosidad | Semana 6 · M04 | Pendiente | — |
-| 14–16 | Business Intelligence | Semanas 5–6 | Pendiente | — |
+| 8–11 | Pagos, vouchers, descuentos | Desde 13/11 – M03 | Implementado para demo | `routes/pagos.ts`, `Pagos.tsx` |
+| 12–13 | Deudas y morosidad | Semana 6 – M04 | Implementado para demo | `routes/deudas.ts`, `Deudas.tsx` |
+| 14–16 | Business Intelligence | Semanas 5–6 | Implementado para demo | `routes/bi.ts`, `Dashboard.tsx` |
 | 17–22 | Asistente de IA | Semanas 6–7 | Pendiente | — |
 
 Este código es la base técnica de los módulos M01 y M02. Cada historia pasa a «Terminada» cuando el equipo la valide con la Institución en la revisión del sprint; las filas marcadas como implementadas indican que el código existe y supera las pruebas automáticas.

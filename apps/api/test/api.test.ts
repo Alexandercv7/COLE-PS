@@ -146,6 +146,68 @@ describe("REQ-06 aforo 20 con 2 vacantes reservadas", () => {
   });
 });
 
+describe("REQ-08/09/11 pagos y descuentos", () => {
+  it("registra la matrícula con 50 % de pronto pago y concilia la cuota", async () => {
+    const { matriculaId } = await matricular("75000001", 7);
+    expect((await confirmar(matriculaId)).status).toBe(200);
+    const ec = await t.llamar("GET", `/api/matriculas/${matriculaId}/estado-cuenta`, admin);
+    const matricula = ec.body.cuotas.find((c: any) => c.concepto === "MATRICULA");
+    const r = await t.llamar("POST", "/api/pagos", admin, {
+      cuotaId: matricula.id, fechaOperacion: "2026-12-05", banco: "BCP",
+      nroOperacion: "OP-75000001", monto: 140, hermanos: 1,
+    });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ montoBase: 280, descuento: 140, montoNeto: 140, tipoDescuento: "PRONTO_PAGO_MATRICULA" });
+    const ec2 = await t.llamar("GET", `/api/matriculas/${matriculaId}/estado-cuenta`, admin);
+    const c2 = ec2.body.cuotas.find((c: any) => c.concepto === "MATRICULA");
+    expect(c2).toMatchObject({ estado: "PAGADA", descuento: "140.00", montoPagado: "140.00" });
+  });
+
+  it("rechaza número de operación duplicado y monto distinto al neto", async () => {
+    const { matriculaId } = await matricular("75000002", 7);
+    expect((await confirmar(matriculaId)).status).toBe(200);
+    const ec = await t.llamar("GET", `/api/matriculas/${matriculaId}/estado-cuenta`, admin);
+    const cuota = ec.body.cuotas.find((c: any) => c.concepto === "CUOTA" && c.numero === 1);
+    const dup = await t.llamar("POST", "/api/pagos", admin, {
+      cuotaId: cuota.id, fechaOperacion: "2027-03-05", banco: "BBVA",
+      nroOperacion: "OP-75000001", monto: 260, hermanos: 1,
+    });
+    expect(dup.status).toBe(409);
+    const malo = await t.llamar("POST", "/api/pagos", admin, {
+      cuotaId: cuota.id, fechaOperacion: "2027-03-05", banco: "BBVA",
+      nroOperacion: "OP-75000002", monto: 100, hermanos: 1,
+    });
+    expect(malo.status).toBe(409);
+    expect(malo.body.montoNeto).toBe(270);
+  });
+
+  it("aplica el mayor beneficio: hermanos 50 % vence al pronto pago de S/ 20", async () => {
+    const { matriculaId } = await matricular("75000003", 8);
+    expect((await confirmar(matriculaId)).status).toBe(200);
+    const ec = await t.llamar("GET", `/api/matriculas/${matriculaId}/estado-cuenta`, admin);
+    const cuota = ec.body.cuotas.find((c: any) => c.concepto === "CUOTA" && c.numero === 1);
+    const r = await t.llamar("POST", "/api/pagos", admin, {
+      cuotaId: cuota.id, fechaOperacion: "2027-03-05", banco: "BCP",
+      nroOperacion: "OP-75000003", monto: 140, hermanos: 3,
+    });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ descuento: 140, tipoDescuento: "HERMANOS", montoNeto: 140 });
+  });
+
+  it("expone deudas vencidas y indicadores BI con fecha de corte simulada", async () => {
+    const d = await t.llamar("GET", "/api/deudas?fechaCorte=2027-06-15", admin);
+    expect(d.status).toBe(200);
+    expect(d.body.resumen.cuotasVencidas).toBeGreaterThan(0);
+    expect(d.body.resumen.totalVencido).toBeGreaterThan(0);
+    const b = await t.llamar("GET", "/api/bi/resumen?fechaCorte=2027-06-15", admin);
+    expect(b.status).toBe(200);
+    expect(b.body.kpi.recaudacionTotal).toBeGreaterThan(0);
+    expect(b.body.kpi.tasaMorosidad).toBeGreaterThan(0);
+    expect(b.body.recaudacionMensual.length).toBeGreaterThan(0);
+    expect(b.body.porGrado.length).toBeGreaterThan(0);
+  });
+});
+
 describe("REQ-23/24 migración histórica", () => {
   const filas = [
     { dni: "80000001", apellidosNombres: "  rojas  luna ana ", fechaNacimiento: "15/03/2018", anio: 2026, grado: "1.° primaria", apoderadoDni: "41000001", apoderadoNombres: "Luna Pérez", apoderadoCelular: "911222333" },

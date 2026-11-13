@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  decidirVacante, documentosObligatorios, evaluarConfirmacion, generarEstadoCuenta,
+  calcularDescuento, decidirVacante, descuentoHermanos, descuentoMatricula, descuentoPension,
+  documentosObligatorios, evaluarConfirmacion, generarEstadoCuenta,
   tipoMatriculaPorFecha, totalEstadoCuenta, totalPensiones,
 } from "../src/lib/rules";
 
@@ -71,5 +72,41 @@ describe("REQ-07 estado de cuenta", () => {
   it("montos: pensiones 2,800 y matrícula 280 aparte", () => {
     expect(totalPensiones(items)).toBe(2800);
     expect(totalEstadoCuenta(items)).toBe(2800 + 280 + 450);
+  });
+});
+
+describe("REQ-09 descuentos no acumulables", () => {
+  it("matrícula: 50 % hasta el 10/12/2026 y S/ 50 hasta el 10/01/2027", () => {
+    expect(descuentoMatricula("2026-12-05")).toMatchObject({ monto: 140, porcentaje: 50 });
+    expect(descuentoMatricula("2026-12-20")).toMatchObject({ monto: 50, porcentaje: null });
+    expect(descuentoMatricula("2027-01-11").monto).toBe(0);
+  });
+
+  it("pensión: S/ 20 para antiguo matriculado hasta el 10/12/2026 y S/ 10 para el resto", () => {
+    expect(descuentoPension("2027-03-05", "ANTIGUO", "2026-12-05").monto).toBe(20);
+    expect(descuentoPension("2027-03-05", "ANTIGUO", "2026-12-15").monto).toBe(10);
+    expect(descuentoPension("2027-03-05", "NUEVO", "2026-12-05").monto).toBe(10);
+    expect(descuentoPension("2027-03-15", "ANTIGUO", "2026-12-05").monto).toBe(0);
+  });
+
+  it("hermanos: 20 % con 2 y 50 % con 3 o más", () => {
+    expect(descuentoHermanos(2, 280).monto).toBe(56);
+    expect(descuentoHermanos(3, 280).monto).toBe(140);
+    expect(descuentoHermanos(1, 280).monto).toBe(0);
+  });
+
+  it("aplica el mayor beneficio y no la suma", () => {
+    const r = calcularDescuento({
+      concepto: "CUOTA", montoBase: 280, fechaPago: "2027-03-05",
+      fechaMatricula: "2026-12-05", condicion: "ANTIGUO", hermanos: 3,
+    });
+    expect(r.tipo).toBe("HERMANOS");
+    expect(r.monto).toBe(140);
+    const s = calcularDescuento({
+      concepto: "CUOTA", montoBase: 280, fechaPago: "2027-03-05",
+      fechaMatricula: "2026-12-05", condicion: "ANTIGUO", hermanos: 2,
+    });
+    expect(s.tipo).toBe("HERMANOS");
+    expect(s.monto).toBe(56);
   });
 });

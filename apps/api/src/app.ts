@@ -10,6 +10,9 @@ import { estudiantes } from "./routes/estudiantes";
 import { matriculas } from "./routes/matriculas";
 import { auditoriaRoutes } from "./routes/auditoria";
 import { migracion } from "./routes/migracion";
+import { pagos } from "./routes/pagos";
+import { deudas } from "./routes/deudas";
+import { bi } from "./routes/bi";
 
 /**
  * Fábrica de la aplicación. El mismo código corre en Node (local / VPS) y en Cloudflare Workers;
@@ -39,6 +42,9 @@ export function crearApp(obtenerConexion: (env: Env) => Promise<Conexion>, opts:
   app.route("/api/matriculas", matriculas);
   app.route("/api/auditoria", auditoriaRoutes);
   app.route("/api/migracion", migracion);
+  app.route("/api/pagos", pagos);
+  app.route("/api/deudas", deudas);
+  app.route("/api/bi", bi);
 
   app.notFound((c) => c.json({ error: "Ruta no encontrada." }, 404));
   app.onError((err, c) => {

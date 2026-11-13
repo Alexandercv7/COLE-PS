@@ -15,6 +15,13 @@
       "when": 1794089333252,
       "tag": "0001_trigger_aforo",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794089334000,
+      "tag": "0002_pagos_descuentos",
+      "breakpoints": true
     }
   ]
 }

@@ -22,6 +22,11 @@ export const documentoEnum = pgEnum("documento", [
 ]);
 export const conceptoEnum = pgEnum("concepto", ["MATRICULA", "CUOTA", "PACK_MODULOS"]);
 export const estadoCuotaEnum = pgEnum("estado_cuota", ["PENDIENTE", "PAGADA", "VENCIDA"]);
+export const tipoDescuentoEnum = pgEnum("tipo_descuento", [
+  "PRONTO_PAGO_MATRICULA", "PRONTO_PAGO_PENSION", "HERMANOS",
+]);
+export const estadoPagoEnum = pgEnum("estado_pago", ["VALIDADO", "PENDIENTE_EVIDENCIA"]);
+export const estadoDescuentoEnum = pgEnum("estado_descuento", ["ACTIVO", "REVOCADO"]);
 
 /** REQ-01: usuarios con rol; bloqueo temporal tras 5 intentos fallidos. */
 export const usuarios = pgTable("usuarios", {
@@ -197,6 +202,47 @@ export const cuotas = pgTable("cuotas", {
   estado: estadoCuotaEnum("estado").notNull().default("PENDIENTE"),
 }, (t) => [uniqueIndex("cuotas_matricula_concepto_uq").on(t.matriculaId, t.concepto, t.numero)]);
 
+/** REQ-08 / REQ-11: pagos conciliados contra el estado de cuenta. */
+export const pagos = pgTable("pagos", {
+  id: serial("id").primaryKey(),
+  matriculaId: integer("matricula_id").notNull().references(() => matriculas.id),
+  cuotaId: integer("cuota_id").notNull().references(() => cuotas.id),
+  fechaOperacion: date("fecha_operacion").notNull(),
+  banco: text("banco").notNull(),
+  nroOperacion: text("nro_operacion").notNull(),
+  montoBase: numeric("monto_base", { precision: 10, scale: 2 }).notNull(),
+  descuento: numeric("descuento", { precision: 10, scale: 2 }).notNull().default("0"),
+  montoNeto: numeric("monto_neto", { precision: 10, scale: 2 }).notNull(),
+  montoPagado: numeric("monto_pagado", { precision: 10, scale: 2 }).notNull(),
+  voucherUrl: text("voucher_url"),
+  estado: estadoPagoEnum("estado").notNull().default("VALIDADO"),
+  registradoPor: integer("registrado_por"),
+  creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("pagos_nro_operacion_uq").on(t.nroOperacion),
+  index("pagos_matricula_idx").on(t.matriculaId),
+  index("pagos_fecha_idx").on(t.fechaOperacion),
+]);
+
+/** REQ-09 / REQ-10: descuentos aplicados o revocados, con evidencia de la causal. */
+export const descuentos = pgTable("descuentos", {
+  id: serial("id").primaryKey(),
+  pagoId: integer("pago_id").references(() => pagos.id),
+  matriculaId: integer("matricula_id").notNull().references(() => matriculas.id),
+  cuotaId: integer("cuota_id").references(() => cuotas.id),
+  tipo: tipoDescuentoEnum("tipo").notNull(),
+  porcentaje: numeric("porcentaje", { precision: 5, scale: 2 }),
+  monto: numeric("monto", { precision: 10, scale: 2 }).notNull(),
+  causal: text("causal"),
+  estado: estadoDescuentoEnum("estado").notNull().default("ACTIVO"),
+  fechaSolicitud: date("fecha_solicitud"),
+  fechaRevocacion: date("fecha_revocacion"),
+  creadoPor: integer("creado_por"),
+  creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("descuentos_matricula_idx").on(t.matriculaId)]);
+
 export type Rol = (typeof rolEnum.enumValues)[number];
+export type TipoDescuento = (typeof tipoDescuentoEnum.enumValues)[number];
+export type EstadoPago = (typeof estadoPagoEnum.enumValues)[number];
 export type Condicion = (typeof condicionEnum.enumValues)[number];
 export type Documento = (typeof documentoEnum.enumValues)[number];

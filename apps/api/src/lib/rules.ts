@@ -187,4 +187,90 @@ export const totalPensiones = (items: ItemEstadoCuenta[]) =>
   items.filter((i) => i.concepto === "CUOTA").reduce((s, i) => s + i.montoBase, 0);
 export const totalEstadoCuenta = (items: ItemEstadoCuenta[]) => items.reduce((s, i) => s + i.montoBase, 0);
 
+export interface DescuentoCalculado {
+  tipo: "PRONTO_PAGO_MATRICULA" | "PRONTO_PAGO_PENSION" | "HERMANOS" | null;
+  monto: number;
+  porcentaje: number | null;
+  descripcion: string;
+}
+
+const sinDescuento = (descripcion = "Sin descuento aplicable."): DescuentoCalculado => ({
+  tipo: null, monto: 0, porcentaje: null, descripcion,
+});
+const redondear = (n: number) => Math.round(n * 100) / 100;
+
+/** REQ-09(a-b): pronto pago de matrícula. */
+export function descuentoMatricula(fechaPago: string): DescuentoCalculado {
+  if (fechaPago <= "2026-12-10") {
+    return {
+      tipo: "PRONTO_PAGO_MATRICULA", monto: MONTO_MATRICULA * 0.5, porcentaje: 50,
+      descripcion: "Matrícula pagada hasta el 10/12/2026: 50 % (S/ 140).",
+    };
+  }
+  if (fechaPago <= "2027-01-10") {
+    return {
+      tipo: "PRONTO_PAGO_MATRICULA", monto: 50, porcentaje: null,
+      descripcion: "Matrícula pagada del 11/12/2026 al 10/01/2027: S/ 50.",
+    };
+  }
+  return sinDescuento("Matrícula pagada después del 10/01/2027: sin descuento.");
+}
+
+/** REQ-09(c): pronto pago de pensión, solo del día 1 al 10 del mes. */
+export function descuentoPension(
+  fechaPago: string, condicion: Condicion, fechaMatricula: string | null,
+): DescuentoCalculado {
+  const dia = Number(fechaPago.slice(8, 10));
+  if (!Number.isFinite(dia) || dia < 1 || dia > 10) {
+    return sinDescuento("Pensión pagada después del día 10: sin descuento por pronto pago.");
+  }
+  const antiguoAntesDel10 = condicion === "ANTIGUO" && !!fechaMatricula && fechaMatricula <= "2026-12-10";
+  const monto = antiguoAntesDel10 ? 20 : 10;
+  return {
+    tipo: "PRONTO_PAGO_PENSION", monto, porcentaje: null,
+    descripcion: `Pensión pagada del 1 al 10: S/ ${monto} (${antiguoAntesDel10 ? "antiguo matriculado hasta el 10/12/2026" : "nuevo o matriculado después"}).`,
+  };
+}
+
+/** REQ-09(d): descuento por hermanos, solo para pensiones. */
+export function descuentoHermanos(numHermanos: number, montoBase: number): DescuentoCalculado {
+  if (numHermanos >= 3) {
+    return {
+      tipo: "HERMANOS", monto: redondear(montoBase * 0.5), porcentaje: 50,
+      descripcion: "Descuento por 3 o más hermanos: 50 %.",
+    };
+  }
+  if (numHermanos === 2) {
+    return {
+      tipo: "HERMANOS", monto: redondear(montoBase * 0.2), porcentaje: 20,
+      descripcion: "Descuento por 2 hermanos: 20 %.",
+    };
+  }
+  return sinDescuento("No corresponde descuento por hermanos.");
+}
+
+/**
+ * REQ-09 / RN-02: los beneficios no se suman. Se calculan los candidatos y se aplica
+ * el de mayor monto; en empate se conserva el primero.
+ */
+export function calcularDescuento(opts: {
+  concepto: "MATRICULA" | "CUOTA" | "PACK_MODULOS";
+  montoBase: number;
+  fechaPago: string;
+  fechaMatricula: string | null;
+  condicion: Condicion;
+  hermanos?: number;
+}): DescuentoCalculado {
+  const candidatos: DescuentoCalculado[] = [];
+  if (opts.concepto === "MATRICULA") {
+    candidatos.push(descuentoMatricula(opts.fechaPago));
+  } else if (opts.concepto === "CUOTA") {
+    candidatos.push(descuentoPension(opts.fechaPago, opts.condicion, opts.fechaMatricula));
+    if ((opts.hermanos ?? 1) >= 2) candidatos.push(descuentoHermanos(opts.hermanos!, opts.montoBase));
+  }
+  const aplicables = candidatos.filter((c) => c.monto > 0);
+  if (!aplicables.length) return sinDescuento();
+  return aplicables.reduce((mayor, actual) => (actual.monto > mayor.monto ? actual : mayor));
+}
+
 export const DNI_RE = /^\d{8}$/;

@@ -8,6 +8,9 @@ import EstudianteForm from "./pages/EstudianteForm";
 import Aulas from "./pages/Aulas";
 import Auditoria from "./pages/Auditoria";
 import Migracion from "./pages/Migracion";
+import Dashboard from "./pages/Dashboard";
+import Pagos from "./pages/Pagos";
+import Deudas from "./pages/Deudas";
 
 export default function App() {
   const [sesion, setSesion] = useState(leerSesion());
@@ -23,13 +26,16 @@ export default function App() {
   return (
     <Routes>
       <Route element={<Layout usuario={sesion.usuario} onSalir={salir} />}>
+        <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/estudiantes" element={<Estudiantes usuario={sesion.usuario} />} />
         <Route path="/estudiantes/nuevo" element={<EstudianteForm usuario={sesion.usuario} />} />
         <Route path="/estudiantes/:id" element={<EstudianteForm usuario={sesion.usuario} />} />
         <Route path="/aulas" element={<Aulas />} />
+        <Route path="/pagos" element={<Pagos usuario={sesion.usuario} />} />
+        <Route path="/deudas" element={<Deudas />} />
         <Route path="/auditoria" element={<Auditoria />} />
         <Route path="/migracion" element={<Migracion />} />
-        <Route path="*" element={<Navigate to="/estudiantes" replace />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>
   );

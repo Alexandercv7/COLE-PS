@@ -2,7 +2,7 @@
 
 Sistema de Gestión de Pagos de la I.E.P. «María del Perpetuo Socorro» (Grupo 4, UPN). Aplicación web para controlar matrículas y pagos 2027 por grado.
 
-**Estado:** Sprint 1 (módulos M01 Matrícula y M02 Estudiantes, más acceso, auditoría, vacantes, estado de cuenta y carga histórica). Pagos, morosidad, BI e IA se agregan en los sprints siguientes.
+**Estado:** Demo T1 con M01 estudiantes, M02 matrículas, M03 pagos/descuentos, M04 deudas/morosidad y M05 dashboard BI. El M06 asistente de IA queda pendiente. Incluye acceso, auditoría, vacantes, estado de cuenta y carga histórica.
 
 ## Estructura
 
@@ -24,6 +24,21 @@ npm run dev       # API en :8787 y web en :5173
 Abra http://localhost:5173 e ingrese con el DNI `10000003`, perfil *Administración*, contraseña `Demo2027!`.
 
 Más detalle en [docs/GUIA_LOCAL.md](docs/GUIA_LOCAL.md). Despliegue en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
+
+## Demo T1 (50 %)
+
+`npm run db:reset` carga seis estudiantes y seis matrículas de demostración con pagos, descuentos y deudas. El recorrido disponible es:
+
+| Ruta | Módulo | Qué muestra |
+|---|---|---|
+| `/dashboard` | M05 BI | Recaudación, deuda, morosidad, cumplimiento, series por mes y grado, top de deudores. |
+| `/pagos` | M03 Pagos | Estado de cuenta, cálculo del mayor descuento, registro y conciliación de vouchers, historial. |
+| `/deudas` | M04 Deudas | Cuotas vencidas, antigüedad, tramos, deuda por grado y detalle por estudiante. |
+| `/estudiantes` | M01/M02 | Estudiantes, matrícula, checklist, vacantes y estado de cuenta. |
+
+Para ver morosidad con datos de demostración, use la fecha de corte **15/06/2027** en el dashboard o en deudas. La fecha operativa del sistema está simulada al **05/12/2026** para permitir la matrícula regular.
+
+El detalle del guion y la cobertura está en [docs/DEMO_50.md](docs/DEMO_50.md).
 
 ## Comandos
 

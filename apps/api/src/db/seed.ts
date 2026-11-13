@@ -3,9 +3,10 @@
  * usuarios de prueba y, opcionalmente, estudiantes de demostración.
  * Es idempotente: puede ejecutarse varias veces.
  */
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { schema, type Db } from "./client";
 import { hashPassword } from "../lib/security";
+import { ANIO_LECTIVO, calcularDescuento, generarEstadoCuenta } from "../lib/rules";
 
 export const PASSWORD_DEMO = "Demo2027!";
 
@@ -24,6 +25,30 @@ const ESTRUCTURA = [
   { nivel: "Secundaria", grado: "3.° Secundaria", orden: 3, aulas: [["204", "A"]] },
   { nivel: "Secundaria", grado: "4.° Secundaria", orden: 4, aulas: [["205", "A"]] },
   { nivel: "Secundaria", grado: "5.° Secundaria", orden: 5, aulas: [["206", "A"]] },
+];
+
+type PagoDemo = { concepto: "MATRICULA" | "CUOTA" | "PACK_MODULOS"; numero: number; fecha: string };
+const OPERACIONES_DEMO: { dni: string; aula: string; hermanos: number; pagos: PagoDemo[] }[] = [
+  { dni: "70000001", aula: "101", hermanos: 2, pagos: [
+    { concepto: "MATRICULA", numero: 0, fecha: "2026-12-05" },
+    { concepto: "CUOTA", numero: 1, fecha: "2027-03-05" },
+    { concepto: "CUOTA", numero: 2, fecha: "2027-04-05" },
+  ] },
+  { dni: "70000002", aula: "102", hermanos: 1, pagos: [
+    { concepto: "MATRICULA", numero: 0, fecha: "2026-12-05" },
+    { concepto: "CUOTA", numero: 1, fecha: "2027-03-05" },
+  ] },
+  { dni: "70000003", aula: "103", hermanos: 1, pagos: [] },
+  { dni: "70000004", aula: "201", hermanos: 3, pagos: [
+    { concepto: "MATRICULA", numero: 0, fecha: "2026-12-05" },
+    { concepto: "CUOTA", numero: 1, fecha: "2027-03-05" },
+    { concepto: "CUOTA", numero: 2, fecha: "2027-04-05" },
+    { concepto: "CUOTA", numero: 3, fecha: "2027-05-05" },
+  ] },
+  { dni: "70000005", aula: "202", hermanos: 1, pagos: [] },
+  { dni: "70000006", aula: "203", hermanos: 1, pagos: [
+    { concepto: "MATRICULA", numero: 0, fecha: "2026-12-05" },
+  ] },
 ];
 
 const ESTUDIANTES_DEMO = [
@@ -75,6 +100,66 @@ export async function sembrar(db: Db, opts: { demo?: boolean } = {}) {
       await db.insert(schema.apoderados).values({ dni: e.ap[0]!, nombres: e.ap[1]!, celular: e.ap[2]! }).onConflictDoNothing();
       const [a] = await db.select().from(schema.apoderados).where(eq(schema.apoderados.dni, e.ap[0]!));
       await db.insert(schema.estudianteApoderados).values({ estudianteId: ins!.id, apoderadoId: a!.id, parentesco: e.ap[3]!, principal: true });
+    }
+
+    const [admin] = await db.select().from(schema.usuarios).where(eq(schema.usuarios.dni, "10000003"));
+    const aulas = await db.select().from(schema.aulas);
+    for (const op of OPERACIONES_DEMO) {
+      const [e] = await db.select().from(schema.estudiantes).where(eq(schema.estudiantes.dni, op.dni));
+      const aula = aulas.find((a) => a.codigo === op.aula);
+      if (!e || !aula) continue;
+
+      let [m] = await db.select().from(schema.matriculas)
+        .where(and(eq(schema.matriculas.estudianteId, e.id), eq(schema.matriculas.anio, ANIO_LECTIVO))).limit(1);
+      if (!m) {
+        [m] = await db.insert(schema.matriculas).values({
+          estudianteId: e.id, anio: ANIO_LECTIVO, aulaId: aula.id, tipo: "REGULAR",
+          estado: "CONFIRMADA", vacanteReservada: e.solicitaVacanteReservada,
+          fechaConfirmacion: "2026-12-05", creadoPor: admin?.id ?? null,
+        }).returning();
+        await db.insert(schema.cuotas).values(generarEstadoCuenta("REGULAR").map((i) => ({
+          matriculaId: m!.id, concepto: i.concepto, numero: i.numero,
+          vencimiento: i.vencimiento, montoBase: i.montoBase.toFixed(2),
+        }))).onConflictDoNothing();
+      }
+
+      for (const p of op.pagos) {
+        const [c] = await db.select().from(schema.cuotas).where(and(
+          eq(schema.cuotas.matriculaId, m!.id), eq(schema.cuotas.concepto, p.concepto),
+          eq(schema.cuotas.numero, p.numero),
+        )).limit(1);
+        if (!c || c.estado === "PAGADA") continue;
+
+        const montoBase = Number(c.montoBase);
+        const desc = calcularDescuento({
+          concepto: p.concepto, montoBase, fechaPago: p.fecha,
+          fechaMatricula: m!.fechaConfirmacion ?? "2026-12-05", condicion: e.condicion,
+          hermanos: op.hermanos,
+        });
+        const montoNeto = Math.round((montoBase - desc.monto) * 100) / 100;
+        const nroOperacion = `DEMO-${m!.id}-${p.concepto}-${p.numero}`;
+        const [dup] = await db.select({ id: schema.pagos.id }).from(schema.pagos)
+          .where(eq(schema.pagos.nroOperacion, nroOperacion)).limit(1);
+        if (dup) continue;
+
+        const [pg] = await db.insert(schema.pagos).values({
+          matriculaId: m!.id, cuotaId: c.id, fechaOperacion: p.fecha, banco: p.numero % 2 ? "BCP" : "BBVA",
+          nroOperacion, montoBase: montoBase.toFixed(2), descuento: desc.monto.toFixed(2),
+          montoNeto: montoNeto.toFixed(2), montoPagado: montoNeto.toFixed(2),
+          estado: "VALIDADO", registradoPor: admin?.id ?? null,
+        }).returning({ id: schema.pagos.id });
+        await db.update(schema.cuotas).set({
+          descuento: desc.monto.toFixed(2), montoPagado: montoNeto.toFixed(2), estado: "PAGADA",
+        }).where(eq(schema.cuotas.id, c.id));
+        if (desc.tipo && desc.monto > 0) {
+          await db.insert(schema.descuentos).values({
+            pagoId: pg!.id, matriculaId: m!.id, cuotaId: c.id, tipo: desc.tipo,
+            porcentaje: desc.porcentaje == null ? null : desc.porcentaje.toFixed(2),
+            monto: desc.monto.toFixed(2), causal: desc.descripcion,
+            fechaSolicitud: p.fecha, creadoPor: admin?.id ?? null,
+          });
+        }
+      }
     }
   }
 }
