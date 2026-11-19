@@ -48,10 +48,10 @@ La suma demostrable es **24 + 64 + 10 + 6 = 104 HH**, equivalente al **70,3 %** 
    - Fecha de corte `2027-06-15`.
    - Mostrar deuda vencida, cuotas, estudiantes, antigüedad promedio, tramos y deuda por grado.
    - Filtrar por grado, aula o tramo.
-6. **Asistente IA** (`/asistente`):
+5. **Asistente IA** (`/asistente`):
    - Consultar deudores, recaudación, morosidad, comparación de periodos y reporte.
    - Mostrar las cinco herramientas autorizadas y el modo local sin API key.
-7. **Estudiantes y Matrícula** (`/estudiantes`):
+6. **Estudiantes y Matrícula** (`/estudiantes`):
    - Mostrar el flujo M01/M02 que ya existía: alta, checklist, confirmación, vacantes y estado de cuenta.
 
 ## Evidencia
