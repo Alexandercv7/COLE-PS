@@ -241,6 +241,31 @@ export const descuentos = pgTable("descuentos", {
   creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("descuentos_matricula_idx").on(t.matriculaId)]);
 
+/** REQ-17: configuración del proveedor de IA (la API Key se guarda cifrada en producción). */
+export const configuracionIa = pgTable("configuracion_ia", {
+  id: serial("id").primaryKey(),
+  proveedor: text("proveedor").notNull().default("LOCAL"),
+  modelo: text("modelo"),
+  endpoint: text("endpoint"),
+  apiKeyCifrada: text("api_key_cifrada"),
+  activo: boolean("activo").notNull().default(true),
+  actualizadoEn: timestamp("actualizado_en", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** REQ-21: historial auditable de consultas al asistente. */
+export const consultasIa = pgTable("consultas_ia", {
+  id: serial("id").primaryKey(),
+  usuarioId: integer("usuario_id"),
+  usuarioDni: text("usuario_dni"),
+  pregunta: text("pregunta").notNull(),
+  respuesta: text("respuesta").notNull(),
+  proveedor: text("proveedor").notNull().default("LOCAL"),
+  modo: text("modo").notNull().default("SIN_IA_EXTERNA"),
+  herramientas: jsonb("herramientas"),
+  duracionMs: integer("duracion_ms").notNull().default(0),
+  creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("consultas_ia_usuario_idx").on(t.usuarioId), index("consultas_ia_fecha_idx").on(t.creadoEn)]);
+
 export type Rol = (typeof rolEnum.enumValues)[number];
 export type TipoDescuento = (typeof tipoDescuentoEnum.enumValues)[number];
 export type EstadoPago = (typeof estadoPagoEnum.enumValues)[number];

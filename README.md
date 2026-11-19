@@ -2,7 +2,7 @@
 
 Sistema de Gestión de Pagos de la I.E.P. «María del Perpetuo Socorro» (Grupo 4, UPN). Aplicación web para controlar matrículas y pagos 2027 por grado.
 
-**Estado:** Demo T1 con M01 estudiantes, M02 matrículas, M03 pagos/descuentos, M04 deudas/morosidad y M05 dashboard BI. El M06 asistente de IA queda pendiente. Incluye acceso, auditoría, vacantes, estado de cuenta y carga histórica.
+**Estado:** Demo T1 con M01 estudiantes, M02 matrículas, M03 pagos/descuentos, M04 deudas/morosidad, M05 dashboard BI y M06 asistente en modo local con herramientas autorizadas. Los proveedores externos de IA quedan pendientes de credenciales. Incluye acceso, auditoría, vacantes, estado de cuenta y carga histórica.
 
 ## Estructura
 
@@ -34,6 +34,7 @@ Más detalle en [docs/GUIA_LOCAL.md](docs/GUIA_LOCAL.md). Despliegue en [docs/DE
 | `/dashboard` | M05 BI | Recaudación, deuda, morosidad, cumplimiento, series por mes y grado, top de deudores. |
 | `/pagos` | M03 Pagos | Estado de cuenta, cálculo del mayor descuento, registro y conciliación de vouchers, historial. |
 | `/deudas` | M04 Deudas | Cuotas vencidas, antigüedad, tramos, deuda por grado y detalle por estudiante. |
+| `/asistente` | M06 IA | Consultas en lenguaje natural con cinco herramientas autorizadas y modo local sin API key. |
 | `/estudiantes` | M01/M02 | Estudiantes, matrícula, checklist, vacantes y estado de cuenta. |
 
 Para ver morosidad con datos de demostración, use la fecha de corte **15/06/2027** en el dashboard o en deudas. La fecha operativa del sistema está simulada al **05/12/2026** para permitir la matrícula regular.
@@ -46,7 +47,7 @@ El detalle del guion y la cobertura está en [docs/DEMO_50.md](docs/DEMO_50.md).
 |---|---|
 | `npm run setup` | Primera instalación completa |
 | `npm run dev` | API y web con recarga automática |
-| `npm test` | 39 pruebas automáticas (reglas, API, pagos, descuentos, deudas y BI) |
+| `npm test` | 43 pruebas automáticas (reglas, API, pagos, descuentos, deudas, BI y asistente) |
 | `npm run typecheck` | Verificación de tipos de API y web |
 | `npm run build` | Compila la web (`apps/web/dist`) |
 | `npm run db:reset` | Reinicia la base local con datos de demostración (detenga `npm run dev` antes) |

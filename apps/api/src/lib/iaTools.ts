@@ -1,0 +1,171 @@
+import { and, eq } from "drizzle-orm";
+import { schema, type Db } from "../db/client";
+
+export type HerramientaIA =
+  | "consultar_deudores"
+  | "consultar_recaudacion"
+  | "consultar_morosidad"
+  | "comparar_periodos"
+  | "generar_reporte";
+
+export interface ContextoIA {
+  fechaCorte: string;
+  gradoId?: number | null;
+  aulaId?: number | null;
+}
+
+export interface ResultadoHerramienta {
+  herramienta: HerramientaIA;
+  resumen: string;
+  datos: unknown;
+}
+
+const n = (v: string | number | null | undefined) => Number(v ?? 0);
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const money = (v: number) => `S/ ${r2(v).toFixed(2)}`;
+const pct = (parte: number, total: number) => (total > 0 ? r2((parte / total) * 100) : 0);
+const diasEntre = (desde: string, hasta: string) =>
+  Math.max(0, Math.floor((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86400000));
+const tramo = (dias: number) => (dias <= 30 ? "1-30" : dias <= 60 ? "31-60" : "61+");
+
+async function cuotas(db: Db) {
+  return db.select({
+    cuotaId: schema.cuotas.id, estudianteId: schema.estudiantes.id,
+    estudiante: schema.estudiantes.apellidosNombres, dni: schema.estudiantes.dni,
+    concepto: schema.cuotas.concepto, numero: schema.cuotas.numero,
+    vencimiento: schema.cuotas.vencimiento, montoBase: schema.cuotas.montoBase,
+    descuento: schema.cuotas.descuento, montoPagado: schema.cuotas.montoPagado,
+    estado: schema.cuotas.estado, aula: schema.aulas.codigo, grado: schema.grados.nombre,
+    gradoId: schema.grados.id, aulaId: schema.aulas.id,
+  }).from(schema.cuotas)
+    .innerJoin(schema.matriculas, eq(schema.matriculas.id, schema.cuotas.matriculaId))
+    .innerJoin(schema.estudiantes, eq(schema.estudiantes.id, schema.matriculas.estudianteId))
+    .innerJoin(schema.aulas, eq(schema.aulas.id, schema.matriculas.aulaId))
+    .innerJoin(schema.grados, eq(schema.grados.id, schema.aulas.gradoId));
+}
+
+async function pagos(db: Db) {
+  return db.select({
+    pagoId: schema.pagos.id, fechaOperacion: schema.pagos.fechaOperacion,
+    montoPagado: schema.pagos.montoPagado, estado: schema.pagos.estado,
+    vencimiento: schema.cuotas.vencimiento, grado: schema.grados.nombre,
+    gradoId: schema.grados.id, aulaId: schema.aulas.id,
+  }).from(schema.pagos)
+    .innerJoin(schema.cuotas, eq(schema.cuotas.id, schema.pagos.cuotaId))
+    .innerJoin(schema.matriculas, eq(schema.matriculas.id, schema.pagos.matriculaId))
+    .innerJoin(schema.aulas, eq(schema.aulas.id, schema.matriculas.aulaId))
+    .innerJoin(schema.grados, eq(schema.grados.id, schema.aulas.gradoId));
+}
+
+const filtrar = <T extends { gradoId: number; aulaId: number }>(rows: T[], ctx: ContextoIA) =>
+  rows.filter((r) => (!ctx.gradoId || r.gradoId === ctx.gradoId) && (!ctx.aulaId || r.aulaId === ctx.aulaId));
+
+/** Herramienta autorizada: deudores y deuda vencida. */
+export async function consultarDeudores(db: Db, ctx: ContextoIA): Promise<ResultadoHerramienta> {
+  const filas = filtrar(await cuotas(db), ctx)
+    .map((c) => ({ ...c, saldo: r2(Math.max(0, n(c.montoBase) - n(c.descuento) - n(c.montoPagado))) }))
+    .filter((c) => c.estado !== "PAGADA" && c.saldo > 0 && c.vencimiento <= ctx.fechaCorte);
+
+  const porEstudiante = new Map<number, { estudianteId: number; estudiante: string; dni: string; grado: string; aula: string; monto: number; cuotas: number; dias: number }>();
+  for (const c of filas) {
+    const d = porEstudiante.get(c.estudianteId) ?? {
+      estudianteId: c.estudianteId, estudiante: c.estudiante, dni: c.dni,
+      grado: c.grado, aula: c.aula, monto: 0, cuotas: 0, dias: 0,
+    };
+    d.monto = r2(d.monto + c.saldo);
+    d.cuotas += 1;
+    d.dias = Math.max(d.dias, diasEntre(c.vencimiento, ctx.fechaCorte));
+    porEstudiante.set(c.estudianteId, d);
+  }
+  const top = [...porEstudiante.values()].sort((a, b) => b.monto - a.monto).slice(0, 5);
+  const total = r2(filas.reduce((s, c) => s + c.saldo, 0));
+  const resumen = top.length
+    ? `Al corte ${ctx.fechaCorte} hay ${porEstudiante.size} estudiante(s) con deuda vencida por ${money(total)}. ` +
+      `Principales deudores: ${top.map((d) => `${d.estudiante} (${money(d.monto)}, ${d.dias} días)`).join("; ")}.`
+    : `Al corte ${ctx.fechaCorte} no se registran deudas vencidas con los filtros indicados.`;
+  return { herramienta: "consultar_deudores", resumen, datos: { fechaCorte: ctx.fechaCorte, total, estudiantes: porEstudiante.size, top } };
+}
+
+/** Herramienta autorizada: recaudación total, mensual y por grado. */
+export async function consultarRecaudacion(db: Db, ctx: ContextoIA): Promise<ResultadoHerramienta> {
+  const filas = filtrar(await pagos(db), ctx).filter((p) => p.fechaOperacion <= ctx.fechaCorte);
+  const total = r2(filas.reduce((s, p) => s + n(p.montoPagado), 0));
+  const meses = new Map<string, number>();
+  const grados = new Map<string, number>();
+  for (const p of filas) {
+    const mes = p.fechaOperacion.slice(0, 7);
+    meses.set(mes, r2((meses.get(mes) ?? 0) + n(p.montoPagado)));
+    grados.set(p.grado, r2((grados.get(p.grado) ?? 0) + n(p.montoPagado)));
+  }
+  const mensual = [...meses.entries()].map(([mes, monto]) => ({ mes, monto })).sort((a, b) => a.mes.localeCompare(b.mes));
+  const porGrado = [...grados.entries()].map(([grado, monto]) => ({ grado, monto })).sort((a, b) => b.monto - a.monto);
+  const mejor = mensual.reduce((a, b) => (b.monto > a.monto ? b : a), { mes: "-", monto: 0 });
+  const resumen = `Al corte ${ctx.fechaCorte} la recaudación acumulada es ${money(total)} con ${filas.length} pago(s). ` +
+    `El mes con mayor ingreso es ${mejor.mes} (${money(mejor.monto)}).`;
+  return { herramienta: "consultar_recaudacion", resumen, datos: { fechaCorte: ctx.fechaCorte, total, pagos: filas.length, mensual, porGrado } };
+}
+
+/** Herramienta autorizada: tasa de morosidad y antigüedad. */
+export async function consultarMorosidad(db: Db, ctx: ContextoIA): Promise<ResultadoHerramienta> {
+  const filas = filtrar(await cuotas(db), ctx);
+  const totalEmitido = r2(filas.reduce((s, c) => s + Math.max(0, n(c.montoBase) - n(c.descuento)), 0));
+  const vencidas = filas
+    .filter((c) => c.vencimiento <= ctx.fechaCorte)
+    .map((c) => ({ ...c, saldo: r2(Math.max(0, n(c.montoBase) - n(c.descuento) - n(c.montoPagado))), dias: diasEntre(c.vencimiento, ctx.fechaCorte) }))
+    .filter((c) => c.estado !== "PAGADA" && c.saldo > 0);
+  const deudaVencida = r2(vencidas.reduce((s, c) => s + c.saldo, 0));
+  const tasa = pct(deudaVencida, totalEmitido);
+  const tramos = ["1-30", "31-60", "61+"].map((t) => ({
+    tramo: t, cantidad: vencidas.filter((c) => tramo(c.dias) === t).length,
+    monto: r2(vencidas.filter((c) => tramo(c.dias) === t).reduce((s, c) => s + c.saldo, 0)),
+  }));
+  const resumen = `Al corte ${ctx.fechaCorte} la tasa de morosidad es ${tasa.toFixed(2)} %: ${money(deudaVencida)} vencidos ` +
+    `sobre ${money(totalEmitido)} emitidos, en ${vencidas.length} cuota(s). ` +
+    `El tramo de 61+ días concentra ${money(tramos[2]!.monto)}.`;
+  return { herramienta: "consultar_morosidad", resumen, datos: { fechaCorte: ctx.fechaCorte, tasa, deudaVencida, totalEmitido, cuotasVencidas: vencidas.length, tramos } };
+}
+
+/** Herramienta autorizada: comparación de dos fechas de corte. */
+export async function compararPeriodos(db: Db, fechaA: string, fechaB: string): Promise<ResultadoHerramienta> {
+  const recA = await consultarRecaudacion(db, { fechaCorte: fechaA });
+  const recB = await consultarRecaudacion(db, { fechaCorte: fechaB });
+  const morA = await consultarMorosidad(db, { fechaCorte: fechaA });
+  const morB = await consultarMorosidad(db, { fechaCorte: fechaB });
+  const rA = (recA.datos as any).total as number;
+  const rB = (recB.datos as any).total as number;
+  const dA = (morA.datos as any).deudaVencida as number;
+  const dB = (morB.datos as any).deudaVencida as number;
+  const difR = r2(rB - rA);
+  const difD = r2(dB - dA);
+  const resumen = `Entre ${fechaA} y ${fechaB}, la recaudación pasó de ${money(rA)} a ${money(rB)} (${difR >= 0 ? "+" : ""}${money(difR)}). ` +
+    `La deuda vencida pasó de ${money(dA)} a ${money(dB)} (${difD >= 0 ? "+" : ""}${money(difD)}).`;
+  return {
+    herramienta: "comparar_periodos", resumen,
+    datos: {
+      fechaA, fechaB, recaudacionA: rA, recaudacionB: rB, variacionRecaudacion: difR,
+      deudaVencidaA: dA, deudaVencidaB: dB, variacionDeuda: difD,
+    },
+  };
+}
+
+/** Herramienta autorizada: reporte consolidado para Dirección. */
+export async function generarReporte(db: Db, ctx: ContextoIA): Promise<ResultadoHerramienta> {
+  const [deudores, recaudacion, morosidad] = await Promise.all([
+    consultarDeudores(db, ctx), consultarRecaudacion(db, ctx), consultarMorosidad(db, ctx),
+  ]);
+  const resumen = `Reporte al ${ctx.fechaCorte}: recaudación ${money((recaudacion.datos as any).total)}, ` +
+    `deuda vencida ${money((morosidad.datos as any).deudaVencida)} y morosidad ${(morosidad.datos as any).tasa.toFixed(2)} %. ` +
+    `${(deudores.datos as any).estudiantes} estudiante(s) con deuda vencida.`;
+  return {
+    herramienta: "generar_reporte", resumen,
+    datos: { fechaCorte: ctx.fechaCorte, recaudacion: recaudacion.datos, morosidad: morosidad.datos, deudores: deudores.datos },
+  };
+}
+
+export const HERRAMIENTAS_IA: { nombre: HerramientaIA; descripcion: string }[] = [
+  { nombre: "consultar_deudores", descripcion: "Deudores, saldo vencido y antigüedad." },
+  { nombre: "consultar_recaudacion", descripcion: "Recaudación total, mensual y por grado." },
+  { nombre: "consultar_morosidad", descripcion: "Tasa de morosidad y tramos de atraso." },
+  { nombre: "comparar_periodos", descripcion: "Comparación entre dos fechas de corte." },
+  { nombre: "generar_reporte", descripcion: "Reporte consolidado de recaudación y morosidad." },
+];

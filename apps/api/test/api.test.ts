@@ -208,6 +208,49 @@ describe("REQ-08/09/11 pagos y descuentos", () => {
   });
 });
 
+describe("REQ-17 a REQ-22 asistente de IA", () => {
+  it("expone el modo local y las cinco herramientas autorizadas", async () => {
+    const r = await t.llamar("GET", "/api/ia/estado", admin);
+    expect(r.status).toBe(200);
+    expect(r.body.modo).toBe("LOCAL");
+    expect(r.body.herramientas).toHaveLength(5);
+    expect(r.body.proveedores.find((p: any) => p.id === "LOCAL").disponible).toBe(true);
+  });
+
+  it("responde deudores, recaudación, morosidad, comparación y reporte", async () => {
+    const preguntas = [
+      ["¿Quiénes son los principales deudores al 15/06/2027?", "consultar_deudores"],
+      ["¿Cuánto se recaudó al 15/06/2027?", "consultar_recaudacion"],
+      ["¿Cuál es la tasa de morosidad al 15/06/2027?", "consultar_morosidad"],
+      ["Compara la recaudación entre 2027-03-31 y 2027-06-15", "comparar_periodos"],
+      ["Genera un reporte de recaudación y morosidad al 15/06/2027", "generar_reporte"],
+    ];
+    for (const [pregunta, herramienta] of preguntas) {
+      const r = await t.llamar("POST", "/api/ia/consultar", admin, { pregunta, fechaCorte: "2027-06-15" });
+      expect(r.status).toBe(200);
+      expect(r.body.modo).toBe("LOCAL");
+      expect(r.body.herramientas).toContain(herramienta);
+      expect(r.body.respuesta.length).toBeGreaterThan(20);
+    }
+  });
+
+  it("no inventa una respuesta cuando la pregunta no corresponde a una herramienta", async () => {
+    const r = await t.llamar("POST", "/api/ia/consultar", admin, { pregunta: "¿Qué día es hoy?", fechaCorte: "2027-06-15" });
+    expect(r.status).toBe(200);
+    expect(r.body.herramienta).toBeNull();
+    expect(r.body.herramientas).toEqual([]);
+    expect(r.body.respuesta).toContain("Puedo consultar");
+  });
+
+  it("registra el historial y la auditoría de la consulta", async () => {
+    const h = await t.llamar("GET", "/api/ia/historial", admin);
+    expect(h.status).toBe(200);
+    expect(h.body.total).toBeGreaterThan(0);
+    const a = await t.llamar("GET", "/api/auditoria?accion=IA_CONSULTA", await t.token("10000002", "DIRECCION"));
+    expect(a.body.total).toBeGreaterThan(0);
+  });
+});
+
 describe("REQ-23/24 migración histórica", () => {
   const filas = [
     { dni: "80000001", apellidosNombres: "  rojas  luna ana ", fechaNacimiento: "15/03/2018", anio: 2026, grado: "1.° primaria", apoderadoDni: "41000001", apoderadoNombres: "Luna Pérez", apoderadoCelular: "911222333" },
