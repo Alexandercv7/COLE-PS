@@ -287,6 +287,26 @@ describe("REQ-17 configuración de proveedores de IA", () => {
     });
     expect(save.status).toBe(400);
   });
+
+  it("no reutiliza la clave de otro proveedor, pero sí la conserva si es el mismo", async () => {
+    const dir = await t.token("10000002", "DIRECCION");
+    await t.llamar("PUT", "/api/ia/config", dir, {
+      proveedor: "OPENAI", modelo: "gpt-4o-mini", endpoint: "https://api.openai.com/v1",
+      apiKey: "sk-test-1234567890", activo: true,
+    });
+    const cambio = await t.llamar("PUT", "/api/ia/config", dir, {
+      proveedor: "GROQ", modelo: "llama", endpoint: "https://api.groq.com/openai/v1",
+      apiKey: "", activo: true,
+    });
+    expect(cambio.status).toBe(400);
+    const reuso = await t.llamar("PUT", "/api/ia/config", dir, {
+      proveedor: "OPENAI", modelo: "gpt-4o-mini", endpoint: "https://api.openai.com/v1",
+      apiKey: "", activo: true,
+    });
+    expect(reuso.status).toBe(200);
+    expect(reuso.body.config).toMatchObject({ proveedor: "OPENAI", tieneApiKey: true });
+    await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
+  });
 });
 
 describe("REQ-23/24 migración histórica", () => {

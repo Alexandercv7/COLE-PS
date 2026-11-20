@@ -102,11 +102,12 @@ ia.put("/config", requiereRol(...GESTION_IA), zValidator("json", configSchema), 
   const d = c.req.valid("json");
   const actual = await leerConfig(db);
   const esLocal = d.proveedor === "LOCAL";
+  const mismaClave = actual?.proveedor === d.proveedor;
   const apiKeyCifrada = esLocal
     ? null
     : d.apiKey
       ? await cifrarSecreto(d.apiKey, secreto(c.env))
-      : actual?.apiKeyCifrada ?? null;
+      : mismaClave ? actual?.apiKeyCifrada ?? null : null;
 
   if (!esLocal && !apiKeyCifrada) {
     return c.json({ error: "Para un proveedor externo debe registrar una API Key." }, 400);
