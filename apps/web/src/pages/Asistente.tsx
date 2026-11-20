@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { api, type Usuario } from "../api";
 
 interface Mensaje {
@@ -36,6 +37,7 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
   const [guardando, setGuardando] = useState(false);
   const [probando, setProbando] = useState(false);
   const fin = useRef<HTMLDivElement>(null);
+  const location = useLocation();
   const esGestor = ["DIRECCION", "PROMOTORIA"].includes(usuario.rol);
 
   const cargarEstado = () => api("GET", "/api/ia/estado").then((e) => {
@@ -65,6 +67,14 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
   }, []);
 
   useEffect(() => { fin.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [mensajes, cargando]);
+
+  useEffect(() => {
+    if (location.hash !== "#configurar-ia") return;
+    const t = setTimeout(() => {
+      document.getElementById("configurar-ia")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 150);
+    return () => clearTimeout(t);
+  }, [location.hash]);
 
   async function enviar(texto?: string) {
     const p = (texto ?? pregunta).trim();
@@ -183,33 +193,38 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
                 {p.configurado ? "Configurado" : p.disponible ? "Disponible" : "Pendiente"}
               </span>
             </div>)}
-            <div className="pie" style={{ marginTop: 8 }}>Los proveedores externos requieren API Key. La clave se cifra en el servidor.</div>
+            <div className="pie" style={{ marginTop: 8 }}>Los proveedores externos requieren API Key. Dirección o Promotoría la registran en «Configurar IA»; se guarda cifrada.</div>
           </div></div>
 
-          {esGestor && <div className="tarjeta"><h2>CONFIGURAR IA</h2><div className="cuerpo">
-            <div className="campos">
-              <div className="campo c6"><label>Proveedor</label>
-                <select value={configForm.proveedor} onChange={(e) => cambiarProveedor(e.target.value)}>
-                  {PROVEEDORES.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                </select>
-              </div>
-              {configForm.proveedor !== "LOCAL" && <>
-                <div className="campo c3"><label>Modelo</label><input value={configForm.modelo} onChange={(e) => setConfigForm({ ...configForm, modelo: e.target.value })} placeholder="gpt-4o-mini" /></div>
-                <div className="campo c3"><label>Endpoint</label><input value={configForm.endpoint} onChange={(e) => setConfigForm({ ...configForm, endpoint: e.target.value })} placeholder="https://api.openai.com/v1" /></div>
-                <div className="campo c6"><label>API Key {config?.tieneApiKey ? "(ya configurada)" : ""}</label>
-                  <input type="password" value={configForm.apiKey} onChange={(e) => setConfigForm({ ...configForm, apiKey: e.target.value })} placeholder={config?.tieneApiKey ? "Dejar vacío para conservar la clave" : "sk-..."} />
+          <div className="tarjeta" id="configurar-ia"><h2>CONFIGURAR IA</h2><div className="cuerpo">
+            {esGestor ? <>
+              <div className="campos">
+                <div className="campo c6"><label>Proveedor</label>
+                  <select value={configForm.proveedor} onChange={(e) => cambiarProveedor(e.target.value)}>
+                    {PROVEEDORES.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                  </select>
                 </div>
-                <div className="campo c6"><label className="check"><input type="checkbox" checked={configForm.activo} onChange={(e) => setConfigForm({ ...configForm, activo: e.target.checked })} /> Usar este proveedor para las consultas</label></div>
-              </>}
-            </div>
-            {configMsg && <div className="aviso ok">{configMsg}</div>}
-            {configError && <div className="aviso error">{configError}</div>}
-            <div className="acciones" style={{ marginTop: 12 }}>
-              <button className="btn primario" disabled={guardando} onClick={guardarConfig}>Guardar configuración</button>
-              <button className="btn" disabled={probando} onClick={probarConexion}>Probar conexión</button>
-            </div>
-            <div className="pie" style={{ marginTop: 8 }}>Solo Dirección y Promotoría pueden cambiar esta configuración.</div>
-          </div></div>}
+                {configForm.proveedor !== "LOCAL" && <>
+                  <div className="campo c3"><label>Modelo</label><input value={configForm.modelo} onChange={(e) => setConfigForm({ ...configForm, modelo: e.target.value })} placeholder="gpt-4o-mini" /></div>
+                  <div className="campo c3"><label>Endpoint</label><input value={configForm.endpoint} onChange={(e) => setConfigForm({ ...configForm, endpoint: e.target.value })} placeholder="https://api.openai.com/v1" /></div>
+                  <div className="campo c6"><label>API Key {config?.tieneApiKey ? "(ya configurada)" : ""}</label>
+                    <input type="password" value={configForm.apiKey} onChange={(e) => setConfigForm({ ...configForm, apiKey: e.target.value })} placeholder={config?.tieneApiKey ? "Dejar vacío para conservar la clave" : "sk-..."} />
+                  </div>
+                  <div className="campo c6"><label className="check"><input type="checkbox" checked={configForm.activo} onChange={(e) => setConfigForm({ ...configForm, activo: e.target.checked })} /> Usar este proveedor para las consultas</label></div>
+                </>}
+              </div>
+              {configMsg && <div className="aviso ok">{configMsg}</div>}
+              {configError && <div className="aviso error">{configError}</div>}
+              <div className="acciones" style={{ marginTop: 12 }}>
+                <button className="btn primario" disabled={guardando} onClick={guardarConfig}>Guardar configuración</button>
+                <button className="btn" disabled={probando} onClick={probarConexion}>Probar conexión</button>
+              </div>
+              <div className="pie" style={{ marginTop: 8 }}>La API Key se guarda cifrada y no se vuelve a mostrar.</div>
+            </> : <div className="aviso info" style={{ marginTop: 0 }}>
+              <b>La API Key solo la registra Dirección o Promotoría.</b><br />
+              Su perfil actual es <b>{usuario.rol.charAt(0) + usuario.rol.slice(1).toLowerCase()}</b>. Ingrese con un usuario de Dirección o Promotoría para configurar el proveedor externo.
+            </div>}
+          </div></div>
 
           <div className="tarjeta"><h2>HISTORIAL RECIENTE</h2><div className="cuerpo">
             {historial.slice(0, 6).map((h) => <div key={h.id} style={{ padding: "7px 0", borderTop: "1px solid #e6ebf3" }}>

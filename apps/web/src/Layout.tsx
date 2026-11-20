@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import type { Rol, Usuario } from "./api";
 
 const MODULOS: { ruta?: string; texto: string; roles?: Rol[]; sprint?: string }[] = [
@@ -13,7 +14,27 @@ const MODULOS: { ruta?: string; texto: string; roles?: Rol[]; sprint?: string }[
 ];
 
 export default function Layout({ usuario, onSalir }: { usuario: Usuario; onSalir: () => void }) {
+  const [menuAbierto, setMenuAbierto] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const iniciales = usuario.nombres.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ ]/g, "").split(/\s+/).filter(Boolean).map((p) => p[0]).slice(0, 2).join("");
+  const puedeConfigurarIA = ["DIRECCION", "PROMOTORIA"].includes(usuario.rol);
+
+  useEffect(() => {
+    if (!menuAbierto) return;
+    const fuera = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuAbierto(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuAbierto(false);
+    };
+    document.addEventListener("mousedown", fuera);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("mousedown", fuera);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [menuAbierto]);
+
   return (
     <div className="app">
       <header className="topbar">
@@ -26,7 +47,30 @@ export default function Layout({ usuario, onSalir }: { usuario: Usuario; onSalir
         </nav>
         <div className="usuario">
           <span>{usuario.nombres} · {usuario.rol.charAt(0) + usuario.rol.slice(1).toLowerCase()}</span>
-          <button className="avatar" onClick={onSalir} title="Cerrar sesión">{iniciales}</button>
+          <div className="usuario-menu" ref={menuRef}>
+            <button
+              className="avatar"
+              onClick={() => setMenuAbierto((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={menuAbierto}
+              title="Opciones de la cuenta"
+            >
+              {iniciales}
+            </button>
+            {menuAbierto && <div className="menu-usuario" role="menu">
+              <div className="menu-cabecera">
+                <b>{usuario.nombres}</b>
+                <small>{usuario.rol.charAt(0) + usuario.rol.slice(1).toLowerCase()}</small>
+              </div>
+              <Link className="menu-opcion" to="/asistente#configurar-ia" role="menuitem" onClick={() => setMenuAbierto(false)}>
+                <span>Configuración de IA</span>
+                <small>{puedeConfigurarIA ? "Proveedor, modelo y API Key" : "Solo Dirección y Promotoría"}</small>
+              </Link>
+              <button className="menu-opcion salir" role="menuitem" onClick={() => { setMenuAbierto(false); onSalir(); }}>
+                Cerrar sesión
+              </button>
+            </div>}
+          </div>
         </div>
       </header>
       <main><Outlet /></main>

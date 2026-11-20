@@ -51,7 +51,8 @@ La suma demostrable es **24 + 64 + 10 + 6 = 104 HH**, equivalente al **70,3 %** 
 5. **Asistente IA** (`/asistente`):
    - Consultar deudores, recaudación, morosidad, comparación de periodos y reporte.
    - Mostrar las cinco herramientas autorizadas y el modo local sin API key.
-   - Con perfil Dirección/Promotoría, guardar un proveedor externo y su API Key cifrada.
+   - Abrir el menú del avatar (AD) y entrar a **Configuración de IA**; el avatar ya no cierra la sesión.
+   - Con perfil Dirección/Promotoría, guardar un proveedor externo y su API Key cifrada. Con Administración se muestra el aviso de restricción.
 6. **Estudiantes y Matrícula** (`/estudiantes`):
    - Mostrar el flujo M01/M02 que ya existía: alta, checklist, confirmación, vacantes y estado de cuenta.
 
