@@ -34,7 +34,7 @@ export default function App() {
         <Route path="/aulas" element={<Aulas />} />
         <Route path="/pagos" element={<Pagos usuario={sesion.usuario} />} />
         <Route path="/deudas" element={<Deudas />} />
-        <Route path="/asistente" element={<Asistente />} />
+        <Route path="/asistente" element={<Asistente usuario={sesion.usuario} />} />
         <Route path="/auditoria" element={<Auditoria />} />
         <Route path="/migracion" element={<Migracion />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

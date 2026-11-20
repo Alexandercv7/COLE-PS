@@ -1,15 +1,27 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "../api";
+import { api, type Usuario } from "../api";
 
 interface Mensaje {
   rol: "user" | "assistant";
   texto: string;
   herramientas?: string[];
   datos?: any;
+  modo?: string;
+  proveedor?: string;
+  aviso?: string;
 }
 
-export default function Asistente() {
+const PROVEEDORES = [
+  { id: "LOCAL", nombre: "Modo local", modelo: "", endpoint: "" },
+  { id: "OPENAI", nombre: "OpenAI", modelo: "gpt-4o-mini", endpoint: "https://api.openai.com/v1" },
+  { id: "OPENROUTER", nombre: "OpenRouter", modelo: "openai/gpt-4o-mini", endpoint: "https://openrouter.ai/api/v1" },
+  { id: "GROQ", nombre: "Groq", modelo: "llama-3.3-70b-versatile", endpoint: "https://api.groq.com/openai/v1" },
+  { id: "GEMINI", nombre: "Google Gemini", modelo: "gemini-2.0-flash", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai" },
+];
+
+export default function Asistente({ usuario }: { usuario: Usuario }) {
   const [estado, setEstado] = useState<any>(null);
+  const [config, setConfig] = useState<any>(null);
   const [historial, setHistorial] = useState<any[]>([]);
   const [mensajes, setMensajes] = useState<Mensaje[]>([
     { rol: "assistant", texto: "Hola. Soy el asistente del SGP-MPS 2027. Puedo consultar deudores, recaudación, morosidad, comparar periodos o generar un reporte. ¿Qué necesitas?" },
@@ -18,15 +30,37 @@ export default function Asistente() {
   const [fechaCorte, setFechaCorte] = useState("");
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
+  const [configForm, setConfigForm] = useState({ proveedor: "LOCAL", modelo: "", endpoint: "", apiKey: "", activo: true });
+  const [configMsg, setConfigMsg] = useState("");
+  const [configError, setConfigError] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const [probando, setProbando] = useState(false);
   const fin = useRef<HTMLDivElement>(null);
+  const esGestor = ["DIRECCION", "PROMOTORIA"].includes(usuario.rol);
+
+  const cargarEstado = () => api("GET", "/api/ia/estado").then((e) => {
+    setEstado(e);
+    setFechaCorte((f) => f || e.fechaSistema || new Date().toISOString().slice(0, 10));
+  }).catch((e) => setError(e.message));
+
+  const cargarConfig = () => {
+    if (!esGestor) return;
+    api("GET", "/api/ia/config").then((r) => {
+      setConfig(r.config);
+      if (r.config) {
+        setConfigForm({
+          proveedor: r.config.proveedor, modelo: r.config.modelo ?? "",
+          endpoint: r.config.endpoint ?? "", apiKey: "", activo: r.config.activo,
+        });
+      }
+    }).catch(() => {});
+  };
 
   const cargarHistorial = () => api("GET", "/api/ia/historial").then((r) => setHistorial(r.filas ?? [])).catch(() => {});
 
   useEffect(() => {
-    api("GET", "/api/ia/estado").then((e) => {
-      setEstado(e);
-      setFechaCorte((f) => f || e.fechaSistema || new Date().toISOString().slice(0, 10));
-    }).catch((e) => setError(e.message));
+    cargarEstado();
+    cargarConfig();
     cargarHistorial();
   }, []);
 
@@ -41,8 +75,12 @@ export default function Asistente() {
     setCargando(true);
     try {
       const r = await api("POST", "/api/ia/consultar", { pregunta: p, fechaCorte });
-      setMensajes((m) => [...m, { rol: "assistant", texto: r.respuesta, herramientas: r.herramientas, datos: r.datos }]);
+      setMensajes((m) => [...m, {
+        rol: "assistant", texto: r.respuesta, herramientas: r.herramientas,
+        datos: r.datos, modo: r.modo, proveedor: r.proveedor, aviso: r.aviso,
+      }]);
       cargarHistorial();
+      cargarEstado();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -50,11 +88,52 @@ export default function Asistente() {
     }
   }
 
+  function cambiarProveedor(id: string) {
+    const p = PROVEEDORES.find((x) => x.id === id)!;
+    setConfigForm((f) => ({ ...f, proveedor: id, modelo: p.modelo, endpoint: p.endpoint, apiKey: "" }));
+    setConfigMsg(""); setConfigError("");
+  }
+
+  async function guardarConfig() {
+    setGuardando(true); setConfigMsg(""); setConfigError("");
+    try {
+      const r = await api("PUT", "/api/ia/config", {
+        proveedor: configForm.proveedor,
+        modelo: configForm.modelo,
+        endpoint: configForm.endpoint,
+        apiKey: configForm.apiKey || "",
+        activo: configForm.activo,
+      });
+      setConfig(r.config);
+      setConfigForm((f) => ({ ...f, apiKey: "" }));
+      setConfigMsg("Configuración guardada. La API Key quedó cifrada y no se vuelve a mostrar.");
+      cargarEstado();
+    } catch (e) {
+      setConfigError((e as Error).message);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function probarConexion() {
+    setProbando(true); setConfigMsg(""); setConfigError("");
+    try {
+      const r = await api("POST", "/api/ia/probar", {});
+      setConfigMsg(r.mensaje ?? `Conexión correcta con ${r.proveedor}.`);
+    } catch (e) {
+      setConfigError((e as Error).message);
+    } finally {
+      setProbando(false);
+    }
+  }
+
   return (<>
     <div className="cabecera">
       <div><h1>Asistente IA</h1><div className="miga">Inicio &gt; Asistente IA &gt; Consultas en lenguaje natural</div></div>
       <div className="acciones">
-        <span className="chip verde">Modo local · sin IA externa</span>
+        <span className={`chip ${estado?.iaExterna ? "verde" : ""}`}>
+          {estado?.iaExterna ? `IA externa · ${estado.proveedor}` : "Modo local · sin IA externa"}
+        </span>
       </div>
     </div>
     <div className="contenido">
@@ -67,7 +146,8 @@ export default function Asistente() {
             {mensajes.map((m, i) => (
               <div key={i} className={`msg ${m.rol}`}>
                 <div>{m.texto}</div>
-                {!!m.herramientas?.length && <div className="meta">Herramientas: {m.herramientas.join(", ")}</div>}
+                {!!m.herramientas?.length && <div className="meta">Herramientas: {m.herramientas.join(", ")}{m.modo ? ` · ${m.modo}` : ""}{m.proveedor ? ` · ${m.proveedor}` : ""}</div>}
+                {m.aviso && <div className="meta" style={{ color: "var(--naranja)" }}>{m.aviso}</div>}
                 {m.datos && <details className="meta"><summary>Ver datos de la consulta</summary><pre className="json">{JSON.stringify(m.datos, null, 2)}</pre></details>}
               </div>
             ))}
@@ -98,10 +178,38 @@ export default function Asistente() {
 
           <div className="tarjeta"><h2>PROVEEDORES</h2><div className="cuerpo">
             {(estado?.proveedores ?? []).map((p: any) => <div key={p.id} style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", fontSize: 12 }}>
-              <span>{p.nombre}</span><span className={`chip ${p.disponible ? "verde" : ""}`}>{p.disponible ? "Activo" : "Pendiente"}</span>
+              <span>{p.nombre}</span>
+              <span className={`chip ${p.configurado ? "verde" : p.disponible ? "" : "naranja"}`}>
+                {p.configurado ? "Configurado" : p.disponible ? "Disponible" : "Pendiente"}
+              </span>
             </div>)}
-            <div className="pie" style={{ marginTop: 8 }}>Los proveedores externos requieren API Key y quedan pendientes de credenciales.</div>
+            <div className="pie" style={{ marginTop: 8 }}>Los proveedores externos requieren API Key. La clave se cifra en el servidor.</div>
           </div></div>
+
+          {esGestor && <div className="tarjeta"><h2>CONFIGURAR IA</h2><div className="cuerpo">
+            <div className="campos">
+              <div className="campo c6"><label>Proveedor</label>
+                <select value={configForm.proveedor} onChange={(e) => cambiarProveedor(e.target.value)}>
+                  {PROVEEDORES.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                </select>
+              </div>
+              {configForm.proveedor !== "LOCAL" && <>
+                <div className="campo c3"><label>Modelo</label><input value={configForm.modelo} onChange={(e) => setConfigForm({ ...configForm, modelo: e.target.value })} placeholder="gpt-4o-mini" /></div>
+                <div className="campo c3"><label>Endpoint</label><input value={configForm.endpoint} onChange={(e) => setConfigForm({ ...configForm, endpoint: e.target.value })} placeholder="https://api.openai.com/v1" /></div>
+                <div className="campo c6"><label>API Key {config?.tieneApiKey ? "(ya configurada)" : ""}</label>
+                  <input type="password" value={configForm.apiKey} onChange={(e) => setConfigForm({ ...configForm, apiKey: e.target.value })} placeholder={config?.tieneApiKey ? "Dejar vacío para conservar la clave" : "sk-..."} />
+                </div>
+                <div className="campo c6"><label className="check"><input type="checkbox" checked={configForm.activo} onChange={(e) => setConfigForm({ ...configForm, activo: e.target.checked })} /> Usar este proveedor para las consultas</label></div>
+              </>}
+            </div>
+            {configMsg && <div className="aviso ok">{configMsg}</div>}
+            {configError && <div className="aviso error">{configError}</div>}
+            <div className="acciones" style={{ marginTop: 12 }}>
+              <button className="btn primario" disabled={guardando} onClick={guardarConfig}>Guardar configuración</button>
+              <button className="btn" disabled={probando} onClick={probarConexion}>Probar conexión</button>
+            </div>
+            <div className="pie" style={{ marginTop: 8 }}>Solo Dirección y Promotoría pueden cambiar esta configuración.</div>
+          </div></div>}
 
           <div className="tarjeta"><h2>HISTORIAL RECIENTE</h2><div className="cuerpo">
             {historial.slice(0, 6).map((h) => <div key={h.id} style={{ padding: "7px 0", borderTop: "1px solid #e6ebf3" }}>

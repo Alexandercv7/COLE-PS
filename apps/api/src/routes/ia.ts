@@ -2,15 +2,28 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { desc, eq } from "drizzle-orm";
-import { schema } from "../db/client";
+import { schema, type Db } from "../db/client";
 import { auditar } from "../lib/audit";
 import { fechaSistema } from "../lib/env";
 import { EJEMPLOS_IA, responderLocal } from "../lib/iaLocal";
 import { HERRAMIENTAS_IA } from "../lib/iaTools";
+import { probarProveedor, responderExterno } from "../lib/iaExterno";
+import { cifrarSecreto, descifrarSecreto } from "../lib/secretos";
 import { LECTURA, ipDe, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
 
 export const ia = new Hono<AppEnv>();
 ia.use("*", requiereSesion);
+
+const PROVEEDORES = {
+  LOCAL: { nombre: "Modo local (sin IA externa)", endpoint: "", modelo: "" },
+  OPENAI: { nombre: "OpenAI", endpoint: "https://api.openai.com/v1", modelo: "gpt-4o-mini" },
+  OPENROUTER: { nombre: "OpenRouter", endpoint: "https://openrouter.ai/api/v1", modelo: "openai/gpt-4o-mini" },
+  GROQ: { nombre: "Groq", endpoint: "https://api.groq.com/openai/v1", modelo: "llama-3.3-70b-versatile" },
+  GEMINI: { nombre: "Google Gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai", modelo: "gemini-2.0-flash" },
+} as const;
+
+type Proveedor = keyof typeof PROVEEDORES;
+const GESTION_IA = ["DIRECCION", "PROMOTORIA"] as const;
 
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use el formato AAAA-MM-DD.");
 const consultaSchema = z.object({
@@ -19,30 +32,129 @@ const consultaSchema = z.object({
   gradoId: z.number().int().positive().optional(),
   aulaId: z.number().int().positive().optional(),
 });
+const configSchema = z.object({
+  proveedor: z.enum(["LOCAL", "OPENAI", "OPENROUTER", "GROQ", "GEMINI"]),
+  modelo: z.string().trim().max(120).optional().or(z.literal("")),
+  endpoint: z.string().trim().url("Ingrese una URL válida.").optional().or(z.literal("")),
+  apiKey: z.string().trim().min(10, "La API Key es demasiado corta.").max(300).optional().or(z.literal("")),
+  activo: z.boolean().default(true),
+});
 
-/** Estado del asistente y proveedores previstos. */
+const secreto = (env: AppEnv["Bindings"]) => env.IA_ENCRYPTION_KEY || env.JWT_SECRET;
+
+async function leerConfig(db: Db) {
+  const [c] = await db.select().from(schema.configuracionIa).orderBy(desc(schema.configuracionIa.id)).limit(1);
+  return c ?? null;
+}
+
+function configPublica(c: Awaited<ReturnType<typeof leerConfig>>) {
+  if (!c) return null;
+  return {
+    proveedor: c.proveedor as Proveedor,
+    modelo: c.modelo,
+    endpoint: c.endpoint,
+    activo: c.activo,
+    tieneApiKey: !!c.apiKeyCifrada,
+    actualizadoEn: c.actualizadoEn,
+  };
+}
+
+function listaProveedores(c: Awaited<ReturnType<typeof leerConfig>>) {
+  return Object.entries(PROVEEDORES).map(([id, p]) => ({
+    id,
+    nombre: p.nombre,
+    disponible: id !== "WORKERS_AI",
+    configurado: !!c && c.proveedor === id && (id === "LOCAL" || !!c.apiKeyCifrada),
+  }));
+}
+
+/** Estado del asistente: local o proveedor externo activo. */
 ia.get("/estado", requiereRol(...LECTURA), async (c) => {
-  const fecha = fechaSistema(c.env);
+  const db = c.get("db");
+  const config = await leerConfig(db);
+  const externa = !!config && config.activo && config.proveedor !== "LOCAL" && !!config.apiKeyCifrada;
   return c.json({
-    modo: "LOCAL",
-    proveedor: "LOCAL",
-    iaExterna: false,
-    fechaSistema: fecha,
-    mensaje: "Modo local activo: responde con herramientas autorizadas y no requiere API key. Los proveedores externos quedan pendientes de credenciales.",
-    proveedores: [
-      { id: "LOCAL", nombre: "Modo local (sin IA externa)", disponible: true },
-      { id: "GEMINI", nombre: "Google Gemini", disponible: false },
-      { id: "GROQ", nombre: "Groq", disponible: false },
-      { id: "OPENROUTER", nombre: "OpenRouter", disponible: false },
-      { id: "OPENAI", nombre: "OpenAI", disponible: false },
-      { id: "WORKERS_AI", nombre: "Cloudflare Workers AI", disponible: false },
-    ],
+    modo: externa ? "EXTERNO" : "LOCAL",
+    proveedor: externa ? config!.proveedor : "LOCAL",
+    modelo: externa ? config!.modelo : null,
+    iaExterna: externa,
+    fechaSistema: fechaSistema(c.env),
+    mensaje: externa
+      ? `IA externa activa: ${config!.proveedor} / ${config!.modelo}. Si el proveedor falla, el asistente responde en modo local.`
+      : "Modo local activo: responde con herramientas autorizadas y no requiere API key. Puede configurar un proveedor externo con su API Key.",
+    proveedores: listaProveedores(config),
     herramientas: HERRAMIENTAS_IA,
     ejemplos: EJEMPLOS_IA,
   });
 });
 
 ia.get("/herramientas", requiereRol(...LECTURA), async (c) => c.json({ herramientas: HERRAMIENTAS_IA }));
+
+/** Configuración del proveedor (solo Dirección y Promotoría). La API Key nunca se devuelve. */
+ia.get("/config", requiereRol(...GESTION_IA), async (c) => {
+  const config = await leerConfig(c.get("db"));
+  return c.json({ config: configPublica(config), proveedores: listaProveedores(config) });
+});
+
+ia.put("/config", requiereRol(...GESTION_IA), zValidator("json", configSchema), async (c) => {
+  const db = c.get("db");
+  const u = c.get("usuario");
+  const d = c.req.valid("json");
+  const actual = await leerConfig(db);
+  const esLocal = d.proveedor === "LOCAL";
+  const apiKeyCifrada = esLocal
+    ? null
+    : d.apiKey
+      ? await cifrarSecreto(d.apiKey, secreto(c.env))
+      : actual?.apiKeyCifrada ?? null;
+
+  if (!esLocal && !apiKeyCifrada) {
+    return c.json({ error: "Para un proveedor externo debe registrar una API Key." }, 400);
+  }
+
+  const valores = {
+    proveedor: d.proveedor,
+    modelo: esLocal ? null : (d.modelo || PROVEEDORES[d.proveedor].modelo),
+    endpoint: esLocal ? null : (d.endpoint || PROVEEDORES[d.proveedor].endpoint),
+    apiKeyCifrada,
+    activo: esLocal ? true : d.activo,
+    actualizadoEn: new Date(),
+  };
+
+  if (actual) {
+    await db.update(schema.configuracionIa).set(valores).where(eq(schema.configuracionIa.id, actual.id));
+  } else {
+    await db.insert(schema.configuracionIa).values(valores);
+  }
+
+  await auditar(db, {
+    usuarioId: u.id, usuarioDni: u.dni, accion: "IA_CONFIG", entidad: "configuracion_ia",
+    detalle: { proveedor: d.proveedor, modelo: valores.modelo, endpoint: valores.endpoint, activo: valores.activo },
+    ip: ipDe(c),
+  });
+
+  return c.json({ ok: true, config: configPublica(await leerConfig(db)) });
+});
+
+/** Prueba de conexión con el proveedor configurado. */
+ia.post("/probar", requiereRol(...GESTION_IA), async (c) => {
+  const db = c.get("db");
+  const config = await leerConfig(db);
+  if (!config || config.proveedor === "LOCAL") {
+    return c.json({ ok: true, modo: "LOCAL", mensaje: "El modo local está activo y no requiere conexión externa." });
+  }
+  if (!config.apiKeyCifrada) return c.json({ error: "No hay API Key configurada." }, 400);
+  try {
+    const apiKey = await descifrarSecreto(config.apiKeyCifrada, secreto(c.env));
+    await probarProveedor({
+      proveedor: config.proveedor, modelo: config.modelo ?? "",
+      endpoint: config.endpoint ?? "", apiKey,
+    });
+    return c.json({ ok: true, modo: "EXTERNO", proveedor: config.proveedor, modelo: config.modelo });
+  } catch (err) {
+    return c.json({ ok: false, error: String((err as Error)?.message ?? err).slice(0, 500) }, 502);
+  }
+});
 
 /** REQ-21: historial de consultas del usuario o de toda la institución. */
 ia.get("/historial", requiereRol(...LECTURA), async (c) => {
@@ -61,25 +173,60 @@ ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema
   const u = c.get("usuario");
   const d = c.req.valid("json");
   const fechaCorte = d.fechaCorte ?? fechaSistema(c.env);
+  const ctx = { fechaCorte, gradoId: d.gradoId ?? null, aulaId: d.aulaId ?? null };
+  const config = await leerConfig(db);
+  const externa = !!config && config.activo && config.proveedor !== "LOCAL" && !!config.apiKeyCifrada;
   const inicio = Date.now();
 
-  const r = await responderLocal(db, d.pregunta, { fechaCorte, gradoId: d.gradoId ?? null, aulaId: d.aulaId ?? null });
-  const duracionMs = Date.now() - inicio;
+  let respuesta: string;
+  let herramientas: string[] = [];
+  let datos: unknown = null;
+  let modo = "LOCAL";
+  let proveedor = "LOCAL";
+  let aviso: string | null = null;
 
+  if (externa) {
+    try {
+      const apiKey = await descifrarSecreto(config!.apiKeyCifrada!, secreto(c.env));
+      const r = await responderExterno(db, {
+        proveedor: config!.proveedor, modelo: config!.modelo ?? "",
+        endpoint: config!.endpoint ?? "", apiKey,
+      }, d.pregunta, ctx);
+      respuesta = r.respuesta;
+      herramientas = r.herramientas;
+      datos = r.datos;
+      modo = "EXTERNO";
+      proveedor = config!.proveedor;
+    } catch (err) {
+      const r = await responderLocal(db, d.pregunta, ctx);
+      respuesta = r.respuesta;
+      herramientas = r.herramientas;
+      datos = r.datos;
+      modo = "LOCAL_FALLBACK";
+      aviso = `No se pudo usar ${config!.proveedor}: ${String((err as Error)?.message ?? err).slice(0, 220)}. Se respondió en modo local.`;
+    }
+  } else {
+    const r = await responderLocal(db, d.pregunta, ctx);
+    respuesta = r.respuesta;
+    herramientas = r.herramientas;
+    datos = r.datos;
+  }
+
+  const duracionMs = Date.now() - inicio;
   const [consulta] = await db.insert(schema.consultasIa).values({
-    usuarioId: u.id, usuarioDni: u.dni, pregunta: d.pregunta, respuesta: r.respuesta,
-    proveedor: "LOCAL", modo: "SIN_IA_EXTERNA", herramientas: r.herramientas as never,
-    duracionMs,
+    usuarioId: u.id, usuarioDni: u.dni, pregunta: d.pregunta, respuesta,
+    proveedor, modo, herramientas: herramientas as never, duracionMs,
   }).returning({ id: schema.consultasIa.id });
 
   await auditar(db, {
     usuarioId: u.id, usuarioDni: u.dni, accion: "IA_CONSULTA", entidad: "consulta_ia",
-    entidadId: consulta!.id, detalle: { pregunta: d.pregunta, herramientas: r.herramientas, modo: "LOCAL" },
+    entidadId: consulta!.id,
+    detalle: { pregunta: d.pregunta, herramientas, modo, proveedor, aviso },
     ip: ipDe(c),
   });
 
   return c.json({
-    id: consulta!.id, fechaCorte, ...r,
-    modo: "LOCAL", proveedor: "LOCAL", iaExterna: false, duracionMs,
+    id: consulta!.id, fechaCorte, respuesta, herramienta: herramientas[0] ?? null, herramientas, datos,
+    modo, proveedor, iaExterna: modo === "EXTERNO", aviso, duracionMs,
   });
 });

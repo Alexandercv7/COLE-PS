@@ -251,6 +251,44 @@ describe("REQ-17 a REQ-22 asistente de IA", () => {
   });
 });
 
+describe("REQ-17 configuración de proveedores de IA", () => {
+  it("solo Dirección/Promotoría configura y la API Key nunca se devuelve", async () => {
+    const dir = await t.token("10000002", "DIRECCION");
+    expect((await t.llamar("GET", "/api/ia/config", admin)).status).toBe(403);
+    const save = await t.llamar("PUT", "/api/ia/config", dir, {
+      proveedor: "OPENAI", modelo: "gpt-4o-mini", endpoint: "https://api.openai.com/v1",
+      apiKey: "sk-test-1234567890", activo: true,
+    });
+    expect(save.status).toBe(200);
+    const get = await t.llamar("GET", "/api/ia/config", dir);
+    expect(get.body.config).toMatchObject({ proveedor: "OPENAI", tieneApiKey: true, activo: true });
+    expect(JSON.stringify(get.body)).not.toContain("sk-test");
+    const estado = await t.llamar("GET", "/api/ia/estado", dir);
+    expect(estado.body).toMatchObject({ modo: "EXTERNO", proveedor: "OPENAI", iaExterna: true });
+    const audit = await t.llamar("GET", "/api/auditoria?accion=IA_CONFIG", dir);
+    expect(audit.body.total).toBeGreaterThan(0);
+  });
+
+  it("vuelve a modo local y la prueba local responde OK", async () => {
+    const dir = await t.token("10000002", "DIRECCION");
+    const save = await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
+    expect(save.status).toBe(200);
+    const estado = await t.llamar("GET", "/api/ia/estado", dir);
+    expect(estado.body.modo).toBe("LOCAL");
+    const prueba = await t.llamar("POST", "/api/ia/probar", dir, {});
+    expect(prueba.body).toMatchObject({ ok: true, modo: "LOCAL" });
+  });
+
+  it("exige API Key para un proveedor externo", async () => {
+    const dir = await t.token("10000002", "DIRECCION");
+    const save = await t.llamar("PUT", "/api/ia/config", dir, {
+      proveedor: "GROQ", modelo: "llama", endpoint: "https://api.groq.com/openai/v1",
+      apiKey: "", activo: true,
+    });
+    expect(save.status).toBe(400);
+  });
+});
+
 describe("REQ-23/24 migración histórica", () => {
   const filas = [
     { dni: "80000001", apellidosNombres: "  rojas  luna ana ", fechaNacimiento: "15/03/2018", anio: 2026, grado: "1.° primaria", apoderadoDni: "41000001", apoderadoNombres: "Luna Pérez", apoderadoCelular: "911222333" },

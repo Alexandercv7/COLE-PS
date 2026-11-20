@@ -11,6 +11,7 @@ const env: Env = {
   CORS_ORIGIN: process.env.CORS_ORIGIN ?? "*",
   ENVIRONMENT: (process.env.ENVIRONMENT as Env["ENVIRONMENT"]) ?? "development",
   FECHA_SISTEMA: process.env.FECHA_SISTEMA || undefined,
+  IA_ENCRYPTION_KEY: process.env.IA_ENCRYPTION_KEY || undefined,
 };
 if (env.JWT_SECRET.length < 16) {
   console.error("✖ Defina JWT_SECRET (mínimo 16 caracteres) en apps/api/.env");

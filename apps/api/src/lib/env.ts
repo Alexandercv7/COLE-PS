@@ -10,6 +10,8 @@ export interface Env {
   ENVIRONMENT?: "development" | "production" | "test";
   /** Fecha fija AAAA-MM-DD para demostraciones y pruebas (simula estar dentro del plazo de matrícula). */
   FECHA_SISTEMA?: string;
+  /** Secreto para cifrar la API Key de los proveedores de IA. Si falta, se deriva de JWT_SECRET. */
+  IA_ENCRYPTION_KEY?: string;
 }
 
 export interface UsuarioSesion {
