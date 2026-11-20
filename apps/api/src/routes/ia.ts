@@ -204,7 +204,8 @@ ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema
       herramientas = r.herramientas;
       datos = r.datos;
       modo = "LOCAL_FALLBACK";
-      aviso = `No se pudo usar ${config!.proveedor}: ${String((err as Error)?.message ?? err).slice(0, 220)}. Se respondió en modo local.`;
+      const detalle = String((err as Error)?.message ?? err).replace(/\.+$/, "").slice(0, 220);
+      aviso = `No se pudo usar ${config!.proveedor}: ${detalle}. Se respondió en modo local.`;
     }
   } else {
     const r = await responderLocal(db, d.pregunta, ctx);

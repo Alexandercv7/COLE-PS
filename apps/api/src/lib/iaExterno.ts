@@ -95,6 +95,11 @@ async function fetchTimeout(url: string, init: RequestInit, ms = 30000): Promise
   const timer = setTimeout(() => ctrl.abort(), ms);
   try {
     return await fetch(url, { ...init, signal: ctrl.signal });
+  } catch (err) {
+    if ((err as Error)?.name === "AbortError") {
+      throw new Error(`El proveedor no respondió en ${Math.round(ms / 1000)} s.`);
+    }
+    throw new Error("No se pudo conectar con el proveedor (revise el endpoint y la red).");
   } finally {
     clearTimeout(timer);
   }

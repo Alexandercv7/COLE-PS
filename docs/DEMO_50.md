@@ -57,8 +57,8 @@ La suma demostrable es **24 + 64 + 10 + 6 = 104 HH**, equivalente al **70,3 %** 
 
 ## Evidencia
 
-- `npm test`: 49 pruebas automáticas (reglas, API, pagos, descuentos, deudas, BI, asistente y cifrado de claves).
-- `results_demo50.json`: reporte de Vitest con 49 pruebas aprobadas.
+- `npm test`: 50 pruebas automáticas (reglas, API, pagos, descuentos, deudas, BI, asistente y cifrado de claves).
+- `results_demo50.json`: reporte de Vitest con 50 pruebas aprobadas.
 - `asistente-consulta.json` y `asistente-config.json`: evidencia del asistente y de la configuración externa.
 - `npm run typecheck`: API y web sin errores.
 - `npm run build`: compilación de producción de la web.

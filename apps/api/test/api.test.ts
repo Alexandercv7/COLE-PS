@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { estudianteBase, TODOS_LOS_DOCS, crearEntorno } from "./helpers";
 
 let t: Awaited<ReturnType<typeof crearEntorno>>;
@@ -306,6 +306,28 @@ describe("REQ-17 configuración de proveedores de IA", () => {
     expect(reuso.status).toBe(200);
     expect(reuso.body.config).toMatchObject({ proveedor: "OPENAI", tieneApiKey: true });
     await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
+  });
+
+  it("cae a modo local si el proveedor externo no responde", async () => {
+    const dir = await t.token("10000002", "DIRECCION");
+    await t.llamar("PUT", "/api/ia/config", dir, {
+      proveedor: "OPENAI", modelo: "gpt-4o-mini", endpoint: "http://127.0.0.1:9/v1",
+      apiKey: "sk-test-1234567890", activo: true,
+    });
+    const spy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
+    try {
+      const r = await t.llamar("POST", "/api/ia/consultar", dir, {
+        pregunta: "¿Cuál es la tasa de morosidad al 15/06/2027?", fechaCorte: "2027-06-15",
+      });
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ modo: "LOCAL_FALLBACK", proveedor: "LOCAL", iaExterna: false });
+      expect(r.body.aviso).toContain("modo local");
+      expect(r.body.herramienta).toBe("consultar_morosidad");
+      expect(r.body.respuesta).toContain("morosidad");
+    } finally {
+      spy.mockRestore();
+      await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
+    }
   });
 });
 
