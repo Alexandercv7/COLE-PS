@@ -1,6 +1,6 @@
 # Demo T1 — cobertura del 50 %
 
-Tag: `demo-t1-50` (commit `a83555a`) - repositorio: <https://github.com/Alexandercv7/COLE-PS>
+Tag: `demo-t1-50` (commit `d68d74a`) - repositorio: <https://github.com/Alexandercv7/COLE-PS>
 
 ## Alcance demostrable
 
