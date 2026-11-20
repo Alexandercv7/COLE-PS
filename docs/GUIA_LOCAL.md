@@ -52,7 +52,7 @@ Para probar fuera de plazo: quite `FECHA_SISTEMA` del `.env`, reinicie la API y 
 ## 4. Pruebas automáticas
 
 ```bash
-npm test            # 49 pruebas: plazos, aforo 18+2, checklist, deuda, estado de cuenta, roles, auditoría, carga histórica, BI, asistente IA y cifrado
+npm test            # pruebas de regresión: plazos, aforo 18+2, checklist, deuda, estado de cuenta, roles, auditoría, carga histórica, BI, asistente IA y cifrado
 npm run typecheck
 ```
 
