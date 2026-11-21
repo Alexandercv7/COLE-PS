@@ -19,6 +19,7 @@ const PROVEEDORES = {
   OPENAI: { nombre: "OpenAI", endpoint: "https://api.openai.com/v1", modelo: "gpt-4o-mini" },
   OPENROUTER: { nombre: "OpenRouter", endpoint: "https://openrouter.ai/api/v1", modelo: "openai/gpt-4o-mini" },
   GROQ: { nombre: "Groq", endpoint: "https://api.groq.com/openai/v1", modelo: "llama-3.3-70b-versatile" },
+  DEEPSEEK: { nombre: "DeepSeek", endpoint: "https://api.deepseek.com/v1", modelo: "deepseek-chat" },
   GEMINI: { nombre: "Google Gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai", modelo: "gemini-3.8-flash" },
 } as const;
 
@@ -33,7 +34,7 @@ const consultaSchema = z.object({
   aulaId: z.number().int().positive().optional(),
 });
 const configSchema = z.object({
-  proveedor: z.enum(["LOCAL", "OPENAI", "OPENROUTER", "GROQ", "GEMINI"]),
+  proveedor: z.enum(["LOCAL", "OPENAI", "OPENROUTER", "GROQ", "DEEPSEEK", "GEMINI"]),
   modelo: z.string().trim().max(120).optional().or(z.literal("")),
   endpoint: z.string().trim().url("Ingrese una URL válida.").optional().or(z.literal("")),
   apiKey: z.string().trim().min(10, "La API Key es demasiado corta.").max(300).optional().or(z.literal("")),

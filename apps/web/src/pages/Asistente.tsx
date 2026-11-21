@@ -17,6 +17,7 @@ const PROVEEDORES = [
   { id: "OPENAI", nombre: "OpenAI", modelo: "gpt-4o-mini", endpoint: "https://api.openai.com/v1" },
   { id: "OPENROUTER", nombre: "OpenRouter", modelo: "openai/gpt-4o-mini", endpoint: "https://openrouter.ai/api/v1" },
   { id: "GROQ", nombre: "Groq", modelo: "llama-3.3-70b-versatile", endpoint: "https://api.groq.com/openai/v1" },
+  { id: "DEEPSEEK", nombre: "DeepSeek", modelo: "deepseek-chat", endpoint: "https://api.deepseek.com/v1" },
   { id: "GEMINI", nombre: "Google Gemini", modelo: "gemini-3.8-flash", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai" },
 ];
 
@@ -39,6 +40,7 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
   const fin = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const esGestor = ["DIRECCION", "PROMOTORIA"].includes(usuario.rol);
+  const claveDeEsteProveedor = !!config?.tieneApiKey && config?.proveedor === configForm.proveedor;
 
   const cargarEstado = () => api("GET", "/api/ia/estado").then((e) => {
     setEstado(e);
@@ -222,8 +224,8 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
                 {configForm.proveedor !== "LOCAL" && <>
                   <div className="campo c3"><label>Modelo</label><input value={configForm.modelo} onChange={(e) => setConfigForm({ ...configForm, modelo: e.target.value })} placeholder="gpt-4o-mini" /></div>
                   <div className="campo c3"><label>Endpoint</label><input value={configForm.endpoint} onChange={(e) => setConfigForm({ ...configForm, endpoint: e.target.value })} placeholder="https://api.openai.com/v1" /></div>
-                  <div className="campo c6"><label>API Key {config?.tieneApiKey ? "(ya configurada)" : ""}</label>
-                    <input type="password" value={configForm.apiKey} onChange={(e) => setConfigForm({ ...configForm, apiKey: e.target.value })} placeholder={config?.tieneApiKey ? "Dejar vacío para conservar la clave" : "sk-..."} />
+                  <div className="campo c6"><label>API Key {claveDeEsteProveedor ? "(ya configurada)" : ""}</label>
+                    <input type="password" value={configForm.apiKey} onChange={(e) => setConfigForm({ ...configForm, apiKey: e.target.value })} placeholder={claveDeEsteProveedor ? "Dejar vacío para conservar la clave" : "sk-..."} />
                   </div>
                   <div className="campo c6"><label className="check"><input type="checkbox" checked={configForm.activo} onChange={(e) => setConfigForm({ ...configForm, activo: e.target.checked })} /> Usar este proveedor para las consultas</label></div>
                 </>}
