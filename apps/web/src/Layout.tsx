@@ -38,7 +38,7 @@ export default function Layout({ usuario, onSalir }: { usuario: Usuario; onSalir
   return (
     <div className="app">
       <header className="topbar">
-        <div className="marca"><strong>SGP-MPS 2027</strong><small>María del Perpetuo Socorro</small></div>
+        <div className="marca"><img src="/img/insignia.png" alt="Insignia del colegio" /><div><strong>SGP-MPS 2027</strong><small>María del Perpetuo Socorro</small></div></div>
         <nav>
           {MODULOS.filter((m) => !m.roles || m.roles.includes(usuario.rol)).map((m) =>
             m.ruta

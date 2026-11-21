@@ -2,6 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, ErrorApi, type Usuario } from "../api";
 
+const HOY = () => new Date().toISOString().slice(0, 10);
+function estadoPago(c: any): { clase: string; texto: string } {
+  if (c.estado === "PAGADA") return { clase: "pagado", texto: "Pagado" };
+  if (c.estado === "VENCIDA" || c.vencimiento < HOY()) return { clase: "vencido", texto: "Vencido" };
+  return { clase: "porpagar", texto: "Por pagar" };
+}
+
 const vacio = {
   dni: "", apellidosNombres: "", fechaNacimiento: "", condicion: "NUEVO", solicitaVacanteReservada: false, deuda2026: 0,
   apoderado: { dni: "", nombres: "", celular: "", email: "", parentesco: "Madre" },
@@ -23,6 +30,7 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
   const [msg, setMsg] = useState<{ tipo: "ok" | "error" | "info"; texto: string; lista?: string[] } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const estudianteId = id ? Number(id) : null;
+  const [editando, setEditando] = useState(!id);
 
   const cargarCatalogo = useCallback(() => api("GET", "/api/catalogo").then(setCat), []);
   const cargarMatricula = useCallback(async (matriculaId: number) => {
@@ -57,19 +65,20 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
   const grados = useMemo(() => cat?.grados.filter((g: any) => g.nivelId === nivelId) ?? [], [cat, nivelId]);
   const aulas = useMemo(() => cat?.aulas.filter((a: any) => a.gradoId === gradoId) ?? [], [cat, gradoId]);
   const aulaSel = cat?.aulas.find((a: any) => a.id === aulaId);
-  const bloqueado = !puedeEditar || mat?.matricula.estado === "CONFIRMADA";
+  const bloqueado = !puedeEditar || !editando;
+  const bloqueoChecklist = !puedeEditar || mat?.matricula.estado === "CONFIRMADA";
   const set = (k: string, v: unknown) => setF((p: any) => ({ ...p, [k]: v }));
   const setAp = (k: string, v: string) => setF((p: any) => ({ ...p, apoderado: { ...p.apoderado, [k]: v } }));
 
   function validar() {
     const e: Record<string, string> = {};
-    if (!/^\d{8}$/.test(f.dni)) e.dni = "El DNI debe tener 8 dígitos.";
-    if (f.apellidosNombres.trim().length < 5) e.apellidosNombres = "Ingrese apellidos y nombres.";
-    if (!f.fechaNacimiento) e.fechaNacimiento = "Ingrese la fecha de nacimiento.";
-    if (!/^\d{8}$/.test(f.apoderado.dni)) e.apDni = "El DNI del apoderado debe tener 8 dígitos.";
-    if (f.apoderado.nombres.trim().length < 3) e.apNombres = "Ingrese el nombre del apoderado.";
+    if (!f.dni) e.dni = "Campo obligatorio"; else if (!/^\d{8}$/.test(f.dni)) e.dni = "El DNI debe tener 8 dígitos.";
+    if (!f.apellidosNombres.trim()) e.apellidosNombres = "Campo obligatorio"; else if (f.apellidosNombres.trim().length < 5) e.apellidosNombres = "Ingrese apellidos y nombres completos.";
+    if (!f.fechaNacimiento) e.fechaNacimiento = "Campo obligatorio";
+    if (!f.apoderado.dni) e.apDni = "Campo obligatorio"; else if (!/^\d{8}$/.test(f.apoderado.dni)) e.apDni = "El DNI debe tener 8 dígitos.";
+    if (!f.apoderado.nombres.trim()) e.apNombres = "Campo obligatorio"; else if (f.apoderado.nombres.trim().length < 3) e.apNombres = "Ingrese nombres y apellidos.";
     if (f.apoderado.celular && !/^9\d{8}$/.test(f.apoderado.celular)) e.apCelular = "9 dígitos, empieza con 9.";
-    if (!aulaId && !mat) e.aula = "Seleccione nivel, grado y aula.";
+    if (!aulaId && !mat) e.aula = "Campo obligatorio";
     setErrores(e); return Object.keys(e).length === 0;
   }
 
@@ -83,12 +92,18 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
       else { const r = await api("POST", "/api/estudiantes", cuerpo); eid = r.id; setCodigo(r.codigo); }
       if (!mat && aulaId) await api("POST", "/api/matriculas", { estudianteId: eid, aulaId });
       await cargarCatalogo();
-      setMsg({ tipo: "ok", texto: "Estudiante guardado. Marque los documentos presentados y confirme la matrícula." });
+      setEditando(false); setErrores({});
+      setMsg({ tipo: "ok", texto: estudianteId ? "Cambios guardados." : "Estudiante registrado. Marque los documentos presentados y confirme la matrícula." });
       if (!estudianteId) nav(`/estudiantes/${eid}`, { replace: true }); else await cargarEstudiante(eid!);
     } catch (e) {
       if (e instanceof ErrorApi && e.datos?.campo === "dni") setErrores({ dni: e.message });
       setMsg({ tipo: "error", texto: (e as Error).message });
     } finally { setOcupado(false); }
+  }
+
+  async function cancelar() {
+    setErrores({}); setMsg(null); setEditando(false);
+    if (estudianteId) await cargarEstudiante(estudianteId);
   }
 
   async function marcarDocumento(documento: string, presente: boolean) {
@@ -124,6 +139,7 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
     catch (e) { setMsg({ tipo: "error", texto: (e as Error).message }); }
   }
 
+  const deudaTotal = (estadoCuenta?.cuotas ?? []).filter((c: any) => c.estado !== "PAGADA").reduce((t: number, c: any) => t + Number(c.montoBase), 0);
   const obligatorios = mat?.checklist.filter((c: any) => c.obligatorio) ?? [];
   const faltan = obligatorios.filter((c: any) => !c.presente).length;
   const confirmada = mat?.matricula.estado === "CONFIRMADA";
@@ -131,17 +147,21 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
 
   return (<>
     <div className="cabecera">
-      <div><h1>Estudiantes y Matrícula</h1><div className="miga">Inicio › Estudiantes › {estudianteId ? f.apellidosNombres || "Estudiante" : "Nuevo estudiante"} · Matrícula 2027</div></div>
+      <div><h1>Estudiantes y Matrícula</h1><div className="miga">Inicio › Estudiantes › {estudianteId ? f.apellidosNombres || "Estudiante" : "Nuevo estudiante"} · {editando ? "Edición" : "Lectura"}</div></div>
       <div className="acciones">
         <button className="btn" onClick={() => nav("/estudiantes")}>Volver al listado</button>
-        {puedeEditar && !confirmada && <button className="btn primario" onClick={guardar} disabled={ocupado}>Guardar estudiante</button>}
-        {puedeEditar && mat?.matricula.estado === "BORRADOR" && <button className="btn ok" onClick={confirmar} disabled={ocupado}>Confirmar matrícula</button>}
-        {puedeEditar && mat && ["PROMOTORIA", "DIRECCION"].includes(usuario.rol) && <button className="btn" onClick={anular}>Anular matrícula</button>}
+        {puedeEditar && !editando && <button className="btn primario" onClick={() => { setMsg(null); setEditando(true); }}>Editar</button>}
+        {editando && <button className="btn primario" onClick={guardar} disabled={ocupado}>{estudianteId ? "Guardar cambios" : "Guardar estudiante"}</button>}
+        {editando && estudianteId && <button className="btn" onClick={cancelar} disabled={ocupado}>Cancelar</button>}
+        {!editando && estudianteId && <button className="btn" onClick={() => window.print()}>Imprimir</button>}
+        {puedeEditar && !editando && mat?.matricula.estado === "BORRADOR" && <button className="btn ok" onClick={confirmar} disabled={ocupado}>Confirmar matrícula</button>}
+        {puedeEditar && !editando && mat && ["PROMOTORIA", "DIRECCION"].includes(usuario.rol) && <button className="btn" onClick={anular}>Anular matrícula</button>}
       </div>
     </div>
     <div className="contenido">
+      <div className="solo-impresion"><img src="/img/insignia.png" alt="" /><div><h1>Ficha del estudiante · Matrícula 2027</h1><div>I.E.P. María del Perpetuo Socorro</div></div></div>
       {msg && <div className={`aviso ${msg.tipo}`} role="status" style={{ marginTop: 0, marginBottom: 14 }}>{msg.texto}{msg.lista && <ul>{msg.lista.map((l) => <li key={l}>{l}</li>)}</ul>}</div>}
-      <div className="rejilla">
+      <div className={`rejilla ${editando ? "" : "ficha-lectura"}`}>
         <div>
           <section className="tarjeta"><h2>A. Datos del estudiante <span className="chip">{{ NUEVO: "Nuevo", ANTIGUO: "Antiguo", REINGRESANTE: "Reingresante" }[f.condicion as string]}</span></h2>
             <div className="cuerpo"><div className="campos">
@@ -154,7 +174,7 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
               <div className="campo"><label htmlFor="gr">Grado</label><select id="gr" value={gradoId} disabled={bloqueado || !!mat || !nivelId} onChange={(e) => { setGradoId(Number(e.target.value)); setAulaId(0); }}><option value={0}>Seleccione</option>{grados.map((g: any) => <option key={g.id} value={g.id}>{g.nombre}</option>)}</select></div>
               <div className="campo"><label htmlFor="au">Aula</label><select id="au" value={aulaId} disabled={bloqueado || !!mat || !gradoId} onChange={(e) => setAulaId(Number(e.target.value))}><option value={0}>Seleccione</option>{aulas.map((a: any) => <option key={a.id} value={a.id}>{a.codigo} · Sección {a.seccion} · {a.vacantesDisponibles} vac.</option>)}</select>{errores.aula && <span className="error-campo">{errores.aula}</span>}</div>
               {f.condicion === "ANTIGUO" && <div className="campo c3"><label htmlFor="deu">Deuda 2026 (S/)</label><input id="deu" type="number" min={0} step="0.01" value={f.deuda2026} disabled={bloqueado} onChange={(e) => set("deuda2026", e.target.value)} /></div>}
-              <div className="campo c6"><label className="check" style={{ padding: 0 }}><input type="checkbox" checked={f.solicitaVacanteReservada} disabled={bloqueado} onChange={(e) => set("solicitaVacanteReservada", e.target.checked)} /> La familia solicita una vacante reservada (Ley N.° 32289). El sistema no determina la condición de discapacidad.</label></div>
+              <div className="campo c6"><label className="check" style={{ padding: 0 }}><input type="checkbox" checked={f.solicitaVacanteReservada} disabled={bloqueado} onChange={(e) => set("solicitaVacanteReservada", e.target.checked)} /> La familia solicita vacante reservada (NEE)</label></div>
             </div></div></section>
 
           <section className="tarjeta"><h2>B. Datos del apoderado <span className="chip">Principal</span></h2>
@@ -166,22 +186,26 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
               <div className="campo c3"><label htmlFor="mail">Correo electrónico</label><input id="mail" type="email" value={f.apoderado.email} disabled={bloqueado} onChange={(e) => setAp("email", e.target.value)} /></div>
             </div></div></section>
 
-          {estadoCuenta && <section className="tarjeta"><h2>E. Estado de cuenta 2027 <span className="chip verde">Generado</span></h2>
-            <table><thead><tr><th>Concepto</th><th>Vencimiento</th><th style={{ textAlign: "right" }}>Monto S/</th><th>Estado</th></tr></thead><tbody>
-              {estadoCuenta.cuotas.map((c: any) => <tr key={c.id}><td>{c.concepto === "CUOTA" ? `Cuota ${String(c.numero).padStart(2, "0")}` : c.concepto === "MATRICULA" ? "Matrícula" : "Pack de Módulos"}</td><td>{c.vencimiento.split("-").reverse().join("/")}</td><td style={{ textAlign: "right" }}>{Number(c.montoBase).toFixed(2)}</td><td><span className="chip">{c.estado === "PENDIENTE" ? "Pendiente" : c.estado}</span></td></tr>)}
-            </tbody></table>
-            <div className="cuerpo pie" style={{ marginTop: 0 }}>Pensiones: S/ {estadoCuenta.resumen.totalPensiones.toFixed(2)} · Total del estado de cuenta: S/ {estadoCuenta.resumen.total.toFixed(2)}</div></section>}
         </div>
 
         <div>
+          <section className="tarjeta"><h2>Estado de pagos 2027 {estadoCuenta ? <span className="chip verde">Generado</span> : <span className="chip">Sin generar</span>}</h2>
+            {!estadoCuenta ? <div className="cuerpo"><div className="pie" style={{ marginTop: 0 }}>El estado de cuenta se genera al confirmar la matrícula.</div></div> : (<>
+              <table className="pagos-tabla"><thead><tr><th>Concepto</th><th>Vence</th><th style={{ textAlign: "right" }}>Monto S/</th><th>Estado</th></tr></thead><tbody>
+                {estadoCuenta.cuotas.map((c: any) => { const e = estadoPago(c); return <tr key={c.id}><td>{c.concepto === "CUOTA" ? `Cuota ${String(c.numero).padStart(2, "0")}` : c.concepto === "MATRICULA" ? "Matrícula" : "Pack de Módulos"}</td><td>{c.vencimiento.split("-").reverse().join("/")}</td><td style={{ textAlign: "right" }}>{Number(c.montoBase).toFixed(2)}</td><td><span className={`estado ${e.clase}`}>{e.texto}</span></td></tr>; })}
+              </tbody></table>
+              <div className={`total-deuda ${deudaTotal > 0 ? "alerta" : ""}`}><span>Deuda total</span><span>S/ {deudaTotal.toFixed(2)}</span></div>
+            </>)}
+          </section>
+
           <section className="tarjeta"><h2>C. Checklist documental {mat && <span className="chip naranja" style={faltan === 0 ? { background: "#e2f0d9", color: "#38761d" } : undefined}>{obligatorios.length - faltan} de {obligatorios.length}</span>}</h2>
             <div className="cuerpo">
               {!mat && <div className="aviso info" style={{ marginTop: 0 }}>Guarde el estudiante con su aula para habilitar el checklist.</div>}
               {mat && (<>
-                <label className="check"><input type="checkbox" checked={mat.matricula.procedeOtraIe} disabled={bloqueado} onChange={(e) => procede(e.target.checked)} /> Procede de otra I.E.</label>
+                <label className="check"><input type="checkbox" checked={mat.matricula.procedeOtraIe} disabled={bloqueoChecklist} onChange={(e) => procede(e.target.checked)} /> Procede de otra I.E.</label>
                 {mat.checklist.map((c: any) => (
                   <label key={c.documento} className={`check ${c.obligatorio ? "" : "off"}`}>
-                    <input type="checkbox" checked={c.presente} disabled={bloqueado} onChange={(e) => marcarDocumento(c.documento, e.target.checked)} />
+                    <input type="checkbox" checked={c.presente} disabled={bloqueoChecklist} onChange={(e) => marcarDocumento(c.documento, e.target.checked)} />
                     {c.nombre}{c.obligatorio ? "" : " (no requerido)"}
                   </label>))}
                 {!confirmada && (faltan > 0
