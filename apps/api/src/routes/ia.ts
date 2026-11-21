@@ -94,7 +94,7 @@ ia.get("/estado", requiereRol(...LECTURA), async (c) => {
     iaExterna: externa,
     fechaSistema: fechaSistema(c.env),
     mensaje: externa
-      ? `Proveedor externo configurado: ${config!.proveedor} / ${config!.modelo}. Las consultas de datos lo usan; las consultas generales se responden en modo local. Si el proveedor falla, también se responde en modo local.`
+      ? `Proveedor externo configurado: ${config!.proveedor} / ${config!.modelo}. Las consultas de datos (deudores, recaudación, morosidad, comparación o reporte) usan la IA externa. Los saludos y la ayuda se responden en modo local. Si el proveedor falla, también se responde en modo local.`
       : "Modo local activo: responde con herramientas autorizadas y no requiere API key. Puede configurar un proveedor externo con su API Key.",
     proveedores: listaProveedores(config),
     herramientas: HERRAMIENTAS_IA,

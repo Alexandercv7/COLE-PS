@@ -15,9 +15,9 @@ La línea base del EDT pondera los bloques 3.2 (módulos transaccionales), 4.1 (
 | 3.2.4 | M04 Deudas y morosidad | 32 | Implementado para demo |
 | 4.1.1 | M05 Dashboard BI | 10 | Implementado para demo |
 | 4.1.2 | Indicadores y filtros | 6 | Implementado para demo |
-| 4.2 | M06 Asistente de IA | 52 | Modo local + configuración externa con API Key cifrada; conexión Gemini 3.8 Flash verificada |
+| 4.2 | M06 Asistente de IA | 52 | Modo local + configuración externa con API Key cifrada; conexiones Gemini y DeepSeek verificadas |
 
-La suma demostrable es **24 + 64 + 10 + 6 = 104 HH**, equivalente al **70,3 %** de los 148 HH de los bloques 3.2, 4.1 y 4.2. Si se toma solo el corte mínimo de M03 + M04 + M05 (74 HH), la cobertura es **50 %**. El asistente en modo local se incluye como extra; la configuración externa está implementada y la conexión con Gemini 3.8 Flash quedó verificada con tool calling.
+La suma demostrable es **24 + 64 + 10 + 6 = 104 HH**, equivalente al **70,3 %** de los 148 HH de los bloques 3.2, 4.1 y 4.2. Si se toma solo el corte mínimo de M03 + M04 + M05 (74 HH), la cobertura es **50 %**. El asistente en modo local se incluye como extra; la configuración externa está implementada y las conexiones con Gemini 3.8 Flash y DeepSeek Flash quedaron verificadas con tool calling.
 
 ## Datos de demostración
 

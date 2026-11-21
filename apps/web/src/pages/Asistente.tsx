@@ -12,6 +12,14 @@ interface Mensaje {
   aviso?: string;
 }
 
+function fechaEnTexto(texto: string): string | null {
+  const iso = texto.match(/\d{4}-\d{2}-\d{2}/);
+  if (iso) return iso[0];
+  const dmy = texto.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
+  if (dmy) return `${dmy[3]}-${dmy[2]!.padStart(2, "0")}-${dmy[1]!.padStart(2, "0")}`;
+  return null;
+}
+
 const PROVEEDORES = [
   { id: "LOCAL", nombre: "Modo local", modelo: "", endpoint: "" },
   { id: "OPENAI", nombre: "OpenAI", modelo: "gpt-4o-mini", endpoint: "https://api.openai.com/v1" },
@@ -85,8 +93,10 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
     setError("");
     setMensajes((m) => [...m, { rol: "user", texto: p }]);
     setCargando(true);
+    const fecha = fechaEnTexto(p) ?? fechaCorte;
+    if (fecha !== fechaCorte) setFechaCorte(fecha);
     try {
-      const r = await api("POST", "/api/ia/consultar", { pregunta: p, fechaCorte });
+      const r = await api("POST", "/api/ia/consultar", { pregunta: p, fechaCorte: fecha });
       setMensajes((m) => [...m, {
         rol: "assistant", texto: r.respuesta, herramientas: r.herramientas,
         datos: r.datos, modo: r.modo, proveedor: r.proveedor, aviso: r.aviso,
@@ -157,9 +167,9 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
       <div className="acciones">
         <span
           className={`chip ${estado?.iaExterna ? "verde" : ""}`}
-          title={estado?.iaExterna ? "Las consultas de datos usan el proveedor externo; si falla, responden en modo local." : "El asistente responde localmente con las herramientas autorizadas."}
+          title={estado?.iaExterna ? "Las consultas de datos usan el proveedor externo; los saludos y la ayuda se responden en local. Si el proveedor falla, también se responde en local." : "El asistente responde localmente con las herramientas autorizadas."}
         >
-          {estado?.iaExterna ? `${estado.proveedor} configurado · respaldo local` : "Modo local · sin IA externa"}
+          {estado?.iaExterna ? `${estado.proveedor} activo` : "Modo local · sin IA externa"}
         </span>
       </div>
     </div>
@@ -173,7 +183,9 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
             {mensajes.map((m, i) => (
               <div key={i} className={`msg ${m.rol}`}>
                 <div>{m.texto}</div>
-                {!!m.herramientas?.length && <div className="meta">Herramientas: {m.herramientas.join(", ")}{m.modo ? ` · ${m.modo}` : ""}{m.proveedor ? ` · ${m.proveedor}` : ""}</div>}
+                {!!m.herramientas?.length && <div className="meta" style={m.modo === "EXTERNO" ? { color: "var(--verde)", fontWeight: 700 } : undefined}>
+                  Herramientas: {m.herramientas.join(", ")}{m.modo ? ` · ${m.modo === "EXTERNO" ? `IA externa ${m.proveedor}` : m.modo}` : ""}
+                </div>}
                 {m.aviso && <div className="meta" style={{ color: "var(--naranja)" }}>{m.aviso}</div>}
                 {m.datos && <details className="meta"><summary>Ver datos de la consulta</summary><pre className="json">{JSON.stringify(m.datos, null, 2)}</pre></details>}
               </div>

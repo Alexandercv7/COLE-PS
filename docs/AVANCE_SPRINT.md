@@ -16,7 +16,7 @@ Fecha de corte: 07/11/2026 (fin de la Semana 3). Referencias: Product Backlog, S
 | 8–11 | Pagos, vouchers, descuentos | Desde 13/11 – M03 | Implementado para demo | `routes/pagos.ts`, `Pagos.tsx` |
 | 12–13 | Deudas y morosidad | Semana 6 – M04 | Implementado para demo | `routes/deudas.ts`, `Deudas.tsx` |
 | 14–16 | Business Intelligence | Semanas 5–6 | Implementado para demo | `routes/bi.ts`, `Dashboard.tsx` |
-| 17-22 | Asistente de IA | Semanas 6-7 | Modo local y configuración externa con API Key cifrada; conexión Gemini 3.8 Flash verificada con tool calling | `routes/ia.ts`, `iaExterno.ts`, `Asistente.tsx` |
+| 17-22 | Asistente de IA | Semanas 6-7 | Modo local y configuración externa con API Key cifrada; conexiones Gemini y DeepSeek verificadas con tool calling | `routes/ia.ts`, `iaExterno.ts`, `Asistente.tsx` |
 
 Este código es la base técnica de los módulos M01 a M06. Cada historia pasa a «Terminada» cuando el equipo la valide con la Institución en la revisión del sprint; las filas marcadas como implementadas indican que el código existe y supera las pruebas automáticas.
 
