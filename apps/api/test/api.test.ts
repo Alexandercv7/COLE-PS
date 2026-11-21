@@ -272,11 +272,11 @@ describe("REQ-17 configuración de proveedores de IA", () => {
   it("acepta DeepSeek como proveedor externo", async () => {
     const dir = await t.token("10000002", "DIRECCION");
     const save = await t.llamar("PUT", "/api/ia/config", dir, {
-      proveedor: "DEEPSEEK", modelo: "deepseek-chat", endpoint: "https://api.deepseek.com/v1",
+      proveedor: "DEEPSEEK", modelo: "deepseek-flash", endpoint: "https://api.deepseek.com",
       apiKey: "sk-deepseek-test-123456", activo: true,
     });
     expect(save.status).toBe(200);
-    expect(save.body.config).toMatchObject({ proveedor: "DEEPSEEK", modelo: "deepseek-chat", tieneApiKey: true });
+    expect(save.body.config).toMatchObject({ proveedor: "DEEPSEEK", modelo: "deepseek-flash", tieneApiKey: true });
     const estado = await t.llamar("GET", "/api/ia/estado", dir);
     expect(estado.body).toMatchObject({ modo: "EXTERNO", proveedor: "DEEPSEEK" });
     await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });

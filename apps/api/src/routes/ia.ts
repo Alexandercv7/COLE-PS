@@ -19,7 +19,7 @@ const PROVEEDORES = {
   OPENAI: { nombre: "OpenAI", endpoint: "https://api.openai.com/v1", modelo: "gpt-4o-mini" },
   OPENROUTER: { nombre: "OpenRouter", endpoint: "https://openrouter.ai/api/v1", modelo: "openai/gpt-4o-mini" },
   GROQ: { nombre: "Groq", endpoint: "https://api.groq.com/openai/v1", modelo: "llama-3.3-70b-versatile" },
-  DEEPSEEK: { nombre: "DeepSeek", endpoint: "https://api.deepseek.com/v1", modelo: "deepseek-chat" },
+  DEEPSEEK: { nombre: "DeepSeek", endpoint: "https://api.deepseek.com", modelo: "deepseek-flash" },
   GEMINI: { nombre: "Google Gemini", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai", modelo: "gemini-3.8-flash" },
 } as const;
 
