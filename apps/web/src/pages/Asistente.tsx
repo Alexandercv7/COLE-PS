@@ -104,7 +104,7 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
     setConfigMsg(""); setConfigError("");
   }
 
-  async function guardarConfig() {
+  async function persistirConfig(mensaje = "Configuración guardada. La API Key quedó cifrada y no se vuelve a mostrar.") {
     setGuardando(true); setConfigMsg(""); setConfigError("");
     try {
       const r = await api("PUT", "/api/ia/config", {
@@ -116,21 +116,33 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
       });
       setConfig(r.config);
       setConfigForm((f) => ({ ...f, apiKey: "" }));
-      setConfigMsg("Configuración guardada. La API Key quedó cifrada y no se vuelve a mostrar.");
+      setConfigMsg(mensaje);
       cargarEstado();
+      return true;
     } catch (e) {
       setConfigError((e as Error).message);
+      return false;
     } finally {
       setGuardando(false);
     }
   }
 
+  async function guardarConfig() {
+    await persistirConfig();
+  }
+
   async function probarConexion() {
     setProbando(true); setConfigMsg(""); setConfigError("");
     try {
+      // Guarda primero la configuración externa para probar la clave que se acaba de escribir.
+      if (configForm.proveedor !== "LOCAL") {
+        const guardado = await persistirConfig("Configuración guardada. Probando conexión...");
+        if (!guardado) return;
+      }
       const r = await api("POST", "/api/ia/probar", {});
       setConfigMsg(r.mensaje ?? `Conexión correcta con ${r.proveedor}.`);
     } catch (e) {
+      setConfigMsg("");
       setConfigError((e as Error).message);
     } finally {
       setProbando(false);
@@ -217,9 +229,9 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
               {configError && <div className="aviso error">{configError}</div>}
               <div className="acciones" style={{ marginTop: 12 }}>
                 <button className="btn primario" disabled={guardando} onClick={guardarConfig}>Guardar configuración</button>
-                <button className="btn" disabled={probando} onClick={probarConexion}>Probar conexión</button>
+                <button className="btn" disabled={probando} onClick={probarConexion}>Guardar y probar</button>
               </div>
-              <div className="pie" style={{ marginTop: 8 }}>La API Key se guarda cifrada y no se vuelve a mostrar.</div>
+              <div className="pie" style={{ marginTop: 8 }}>La API Key se guarda cifrada y no se vuelve a mostrar. «Guardar y probar» guarda la clave antes de verificar la conexión.</div>
             </> : <div className="aviso info" style={{ marginTop: 0 }}>
               <b>La API Key solo la registra Dirección o Promotoría.</b><br />
               Su perfil actual es <b>{usuario.rol.charAt(0) + usuario.rol.slice(1).toLowerCase()}</b>. Ingrese con un usuario de Dirección o Promotoría para configurar el proveedor externo.
