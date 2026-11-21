@@ -17,7 +17,7 @@ const PROVEEDORES = [
   { id: "OPENAI", nombre: "OpenAI", modelo: "gpt-4o-mini", endpoint: "https://api.openai.com/v1" },
   { id: "OPENROUTER", nombre: "OpenRouter", modelo: "openai/gpt-4o-mini", endpoint: "https://openrouter.ai/api/v1" },
   { id: "GROQ", nombre: "Groq", modelo: "llama-3.3-70b-versatile", endpoint: "https://api.groq.com/openai/v1" },
-  { id: "GEMINI", nombre: "Google Gemini", modelo: "gemini-2.0-flash", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai" },
+  { id: "GEMINI", nombre: "Google Gemini", modelo: "gemini-3.8-flash", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai" },
 ];
 
 export default function Asistente({ usuario }: { usuario: Usuario }) {

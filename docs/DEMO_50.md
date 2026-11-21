@@ -15,9 +15,9 @@ La línea base del EDT pondera los bloques 3.2 (módulos transaccionales), 4.1 (
 | 3.2.4 | M04 Deudas y morosidad | 32 | Implementado para demo |
 | 4.1.1 | M05 Dashboard BI | 10 | Implementado para demo |
 | 4.1.2 | Indicadores y filtros | 6 | Implementado para demo |
-| 4.2 | M06 Asistente de IA | 52 | Modo local + configuración externa con API Key cifrada; conexión real pendiente |
+| 4.2 | M06 Asistente de IA | 52 | Modo local + configuración externa con API Key cifrada; conexión Gemini 3.8 Flash verificada |
 
-La suma demostrable es **24 + 64 + 10 + 6 = 104 HH**, equivalente al **70,3 %** de los 148 HH de los bloques 3.2, 4.1 y 4.2. Si se toma solo el corte mínimo de M03 + M04 + M05 (74 HH), la cobertura es **50 %**. El asistente en modo local se incluye como extra; la configuración de proveedores externos ya está implementada y queda pendiente registrar una API Key real.
+La suma demostrable es **24 + 64 + 10 + 6 = 104 HH**, equivalente al **70,3 %** de los 148 HH de los bloques 3.2, 4.1 y 4.2. Si se toma solo el corte mínimo de M03 + M04 + M05 (74 HH), la cobertura es **50 %**. El asistente en modo local se incluye como extra; la configuración externa está implementada y la conexión con Gemini 3.8 Flash quedó verificada con tool calling.
 
 ## Datos de demostración
 
@@ -60,7 +60,7 @@ La suma demostrable es **24 + 64 + 10 + 6 = 104 HH**, equivalente al **70,3 %** 
 
 - `npm test`: 50 pruebas automáticas (reglas, API, pagos, descuentos, deudas, BI, asistente y cifrado de claves).
 - `results_demo50.json`: reporte de Vitest con 50 pruebas aprobadas.
-- `asistente-consulta.json` y `asistente-config.json`: evidencia del asistente y de la configuración externa.
+- `asistente-consulta.json`, `asistente-config.json`, `asistente-fallback.json` y `asistente-gemini.json`: evidencia del asistente, la configuración externa, el fallback y la conexión real con Gemini.
 - `npm run typecheck`: API y web sin errores.
 - `npm run build`: compilación de producción de la web.
 - Capturas de Playwright en `Entregables_T1/03_Demostracion/Evidencia_Playwright`.
