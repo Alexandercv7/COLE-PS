@@ -2,7 +2,7 @@
 
 Sistema de Gestión de Pagos de la I.E.P. «María del Perpetuo Socorro» (Grupo 4, UPN). Aplicación web para controlar matrículas y pagos 2027 por grado.
 
-**Estado:** Demo T1 con M01 estudiantes, M02 matrículas, M03 pagos/descuentos, M04 deudas/morosidad, M05 dashboard BI y M06 asistente en modo local con herramientas autorizadas y configuración de proveedores externos mediante API Key cifrada. La conexión con Gemini 3.8 Flash quedó verificada con tool calling; si el proveedor devuelve 503 por alta demanda, el asistente responde en modo local. Incluye acceso, auditoría, vacantes, estado de cuenta y carga histórica.
+**Estado:** Demo T1 con M01 estudiantes, M02 matrículas, M03 pagos/descuentos, M04 deudas/morosidad, M05 dashboard BI y M06 asistente en modo local con herramientas autorizadas y configuración de proveedores externos mediante API Key cifrada. La conexión con Gemini 3.8 Flash quedó verificada con tool calling; si el proveedor devuelve 503 por alta demanda o 429 por cuota, el asistente responde en modo local. Incluye acceso, auditoría, vacantes, estado de cuenta y carga histórica.
 
 ## Estructura
 
@@ -47,7 +47,7 @@ El detalle del guion y la cobertura está en [docs/DEMO_50.md](docs/DEMO_50.md).
 |---|---|
 | `npm run setup` | Primera instalación completa |
 | `npm run dev` | API y web con recarga automática |
-| `npm test` | 50 pruebas automáticas (reglas, API, pagos, descuentos, deudas, BI, asistente y cifrado de claves) |
+| `npm test` | 51 pruebas automáticas (reglas, API, pagos, descuentos, deudas, BI, asistente y cifrado de claves) |
 | `npm run typecheck` | Verificación de tipos de API y web |
 | `npm run build` | Compila la web (`apps/web/dist`) |
 | `npm run db:reset` | Reinicia la base local con datos de demostración (detenga `npm run dev` antes) |

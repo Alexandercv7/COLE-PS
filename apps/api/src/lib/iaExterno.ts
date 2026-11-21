@@ -83,7 +83,13 @@ const SYSTEM = [
   "Para cualquier cifra debes llamar a una herramienta autorizada; nunca inventes datos.",
   "No ejecutes SQL libre. Si la pregunta no se puede responder con las herramientas, pide una aclaración.",
   "Si una herramienta devuelve un corte, indica la fecha usada.",
+  "Responde en texto plano, sin Markdown, sin asteriscos y sin tablas.",
 ].join(" ");
+
+const limpiarTexto = (texto: string) => texto
+  .replace(/\*\*(.*?)\*\*/g, "$1")
+  .replace(/^#{1,6}\s+/gm, "")
+  .trim();
 
 const endpointChat = (endpoint: string) => {
   const base = endpoint.replace(/\/+$/, "");
@@ -179,7 +185,7 @@ export async function responderExterno(
     }
 
     return {
-      respuesta: String(msg.content ?? "El proveedor no devolvió una respuesta final."),
+      respuesta: limpiarTexto(String(msg.content ?? "El proveedor no devolvió una respuesta final.")),
       herramientas: [...usadas],
       datos,
     };

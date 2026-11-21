@@ -5,7 +5,7 @@ import { desc, eq } from "drizzle-orm";
 import { schema, type Db } from "../db/client";
 import { auditar } from "../lib/audit";
 import { fechaSistema } from "../lib/env";
-import { EJEMPLOS_IA, responderLocal } from "../lib/iaLocal";
+import { EJEMPLOS_IA, esConsultaDeDatos, responderLocal } from "../lib/iaLocal";
 import { HERRAMIENTAS_IA } from "../lib/iaTools";
 import { probarProveedor, responderExterno } from "../lib/iaExterno";
 import { cifrarSecreto, descifrarSecreto } from "../lib/secretos";
@@ -41,6 +41,19 @@ const configSchema = z.object({
 });
 
 const secreto = (env: AppEnv["Bindings"]) => env.IA_ENCRYPTION_KEY || env.JWT_SECRET;
+
+/** Traduce el error técnico del proveedor a un mensaje apto para el usuario. */
+function mensajeErrorProveedor(err: unknown, proveedor: string): string {
+  const raw = String((err as Error)?.message ?? err);
+  const nombre = PROVEEDORES[proveedor as Proveedor]?.nombre ?? proveedor;
+  if (/503|high demand|UNAVAILABLE/i.test(raw)) return `${nombre} está temporalmente saturado (503).`;
+  if (/429|rate limit|quota/i.test(raw)) return `Se agotó la cuota de ${nombre} (429).`;
+  if (/401|403|api key|permission/i.test(raw)) return `La API Key de ${nombre} no es válida o no tiene permisos.`;
+  if (/404|no longer available|not found/i.test(raw)) return `El modelo configurado en ${nombre} no existe o ya no está disponible.`;
+  if (/no se pudo conectar/i.test(raw)) return `No se pudo conectar con ${nombre}.`;
+  if (/no respondió en/i.test(raw)) return `${nombre} no respondió a tiempo.`;
+  return `No se pudo usar ${nombre}.`;
+}
 
 async function leerConfig(db: Db) {
   const [c] = await db.select().from(schema.configuracionIa).orderBy(desc(schema.configuracionIa.id)).limit(1);
@@ -80,7 +93,7 @@ ia.get("/estado", requiereRol(...LECTURA), async (c) => {
     iaExterna: externa,
     fechaSistema: fechaSistema(c.env),
     mensaje: externa
-      ? `IA externa activa: ${config!.proveedor} / ${config!.modelo}. Si el proveedor falla, el asistente responde en modo local.`
+      ? `Proveedor externo configurado: ${config!.proveedor} / ${config!.modelo}. Las consultas de datos lo usan; las consultas generales se responden en modo local. Si el proveedor falla, también se responde en modo local.`
       : "Modo local activo: responde con herramientas autorizadas y no requiere API key. Puede configurar un proveedor externo con su API Key.",
     proveedores: listaProveedores(config),
     herramientas: HERRAMIENTAS_IA,
@@ -153,7 +166,7 @@ ia.post("/probar", requiereRol(...GESTION_IA), async (c) => {
     });
     return c.json({ ok: true, modo: "EXTERNO", proveedor: config.proveedor, modelo: config.modelo });
   } catch (err) {
-    return c.json({ ok: false, error: String((err as Error)?.message ?? err).slice(0, 500) }, 502);
+    return c.json({ ok: false, error: mensajeErrorProveedor(err, config.proveedor) }, 502);
   }
 });
 
@@ -177,6 +190,8 @@ ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema
   const ctx = { fechaCorte, gradoId: d.gradoId ?? null, aulaId: d.aulaId ?? null };
   const config = await leerConfig(db);
   const externa = !!config && config.activo && config.proveedor !== "LOCAL" && !!config.apiKeyCifrada;
+  // Las consultas generales se resuelven en local; la IA externa se reserva para datos.
+  const usarExterna = externa && esConsultaDeDatos(d.pregunta);
   const inicio = Date.now();
 
   let respuesta: string;
@@ -185,27 +200,33 @@ ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema
   let modo = "LOCAL";
   let proveedor = "LOCAL";
   let aviso: string | null = null;
+  let errorProveedor: string | null = null;
 
-  if (externa) {
+  if (usarExterna) {
     try {
       const apiKey = await descifrarSecreto(config!.apiKeyCifrada!, secreto(c.env));
-      const r = await responderExterno(db, {
+      const cfg = {
         proveedor: config!.proveedor, modelo: config!.modelo ?? "",
         endpoint: config!.endpoint ?? "", apiKey,
-      }, d.pregunta, ctx);
+      };
+      const r = await responderExterno(db, cfg, d.pregunta, ctx).catch(async (err) => {
+        if (!/503|high demand|UNAVAILABLE/i.test(String((err as Error)?.message ?? err))) throw err;
+        await new Promise<void>((ok) => setTimeout(ok, 1200));
+        return responderExterno(db, cfg, d.pregunta, ctx);
+      });
       respuesta = r.respuesta;
       herramientas = r.herramientas;
       datos = r.datos;
       modo = "EXTERNO";
       proveedor = config!.proveedor;
     } catch (err) {
+      errorProveedor = String((err as Error)?.message ?? err).slice(0, 500);
       const r = await responderLocal(db, d.pregunta, ctx);
       respuesta = r.respuesta;
       herramientas = r.herramientas;
       datos = r.datos;
       modo = "LOCAL_FALLBACK";
-      const detalle = String((err as Error)?.message ?? err).replace(/\.+$/, "").slice(0, 220);
-      aviso = `No se pudo usar ${config!.proveedor}: ${detalle}. Se respondió en modo local.`;
+      aviso = `${mensajeErrorProveedor(err, config!.proveedor)} Se respondió en modo local.`;
     }
   } else {
     const r = await responderLocal(db, d.pregunta, ctx);
@@ -223,7 +244,7 @@ ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema
   await auditar(db, {
     usuarioId: u.id, usuarioDni: u.dni, accion: "IA_CONSULTA", entidad: "consulta_ia",
     entidadId: consulta!.id,
-    detalle: { pregunta: d.pregunta, herramientas, modo, proveedor, aviso },
+    detalle: { pregunta: d.pregunta, herramientas, modo, proveedor, aviso, errorProveedor },
     ip: ipDe(c),
   });
 

@@ -153,8 +153,11 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
     <div className="cabecera">
       <div><h1>Asistente IA</h1><div className="miga">Inicio &gt; Asistente IA &gt; Consultas en lenguaje natural</div></div>
       <div className="acciones">
-        <span className={`chip ${estado?.iaExterna ? "verde" : ""}`}>
-          {estado?.iaExterna ? `IA externa · ${estado.proveedor}` : "Modo local · sin IA externa"}
+        <span
+          className={`chip ${estado?.iaExterna ? "verde" : ""}`}
+          title={estado?.iaExterna ? "Las consultas de datos usan el proveedor externo; si falla, responden en modo local." : "El asistente responde localmente con las herramientas autorizadas."}
+        >
+          {estado?.iaExterna ? `${estado.proveedor} configurado · respaldo local` : "Modo local · sin IA externa"}
         </span>
       </div>
     </div>

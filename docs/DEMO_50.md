@@ -58,8 +58,8 @@ La suma demostrable es **24 + 64 + 10 + 6 = 104 HH**, equivalente al **70,3 %** 
 
 ## Evidencia
 
-- `npm test`: 50 pruebas automáticas (reglas, API, pagos, descuentos, deudas, BI, asistente y cifrado de claves).
-- `results_demo50.json`: reporte de Vitest con 50 pruebas aprobadas.
+- `npm test`: 51 pruebas automáticas (reglas, API, pagos, descuentos, deudas, BI, asistente y cifrado de claves).
+- `results_demo50.json`: reporte de Vitest con 51 pruebas aprobadas.
 - `asistente-consulta.json`, `asistente-config.json`, `asistente-fallback.json` y `asistente-gemini.json`: evidencia del asistente, la configuración externa, el fallback y la conexión real con Gemini.
 - `npm run typecheck`: API y web sin errores.
 - `npm run build`: compilación de producción de la web.

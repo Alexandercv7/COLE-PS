@@ -22,5 +22,5 @@ Este código es la base técnica de los módulos M01 a M06. Cada historia pasa a
 
 ## Próximo trabajo
 1. Validar el catálogo de aulas y el checklist con la Institución.
-2. Monitorear la cuota y disponibilidad de Gemini (puede devolver 503 por alta demanda) y documentar el modelo vigente.
+2. Monitorear la cuota y disponibilidad de Gemini (puede devolver 503 por alta demanda o 429 por cuota) y documentar el modelo vigente.
 3. Despliegue de prueba en Cloudflare Pages, Workers y Neon (ver `DESPLIEGUE.md`).
