@@ -81,7 +81,7 @@ export async function responderLocal(db: Db, pregunta: string, ctx: ContextoIA):
   } else if (/(compara|comparacion|evolucion|variacion|periodo)/.test(t)) {
     const a = fechas[0] ?? restarDias(ctx.fechaCorte, 90);
     const b = fechas[1] ?? ctx.fechaCorte;
-    resultado = await compararPeriodos(db, a, b);
+    resultado = await compararPeriodos(db, a, b, ctx);
   } else if (/(reporte|resumen ejecutivo|consolidado)/.test(t)) {
     resultado = await generarReporte(db, ctx);
   } else if (/(deudor|deuda|debe|adeuda|moroso)/.test(t)) {

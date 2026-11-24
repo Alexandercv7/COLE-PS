@@ -17,6 +17,8 @@ export interface ContextoIA {
   aulaId?: number | null;
   /** Rol del usuario; limita la consulta individual de alumnos. */
   rol?: string;
+  /** Aulas visibles para un docente tutor. */
+  aulasPermitidas?: number[];
 }
 
 export interface ResultadoHerramienta {
@@ -63,7 +65,10 @@ async function pagos(db: Db) {
 }
 
 const filtrar = <T extends { gradoId: number; aulaId: number }>(rows: T[], ctx: ContextoIA) =>
-  rows.filter((r) => (!ctx.gradoId || r.gradoId === ctx.gradoId) && (!ctx.aulaId || r.aulaId === ctx.aulaId));
+  rows.filter((r) =>
+    (!ctx.gradoId || r.gradoId === ctx.gradoId) &&
+    (!ctx.aulaId || r.aulaId === ctx.aulaId) &&
+    (!ctx.aulasPermitidas || ctx.aulasPermitidas.includes(r.aulaId)));
 
 /** Herramienta autorizada: alumnos registrados, matriculados y matrícula por aula. */
 export async function consultarEstudiantes(db: Db, ctx: ContextoIA): Promise<ResultadoHerramienta> {
@@ -141,7 +146,8 @@ const ROLES_DATOS_ALUMNO = ["DIRECCION", "ADMINISTRACION", "PROMOTORIA"];
 
 /** Herramienta autorizada: consulta individual por DNI o código exacto. */
 export async function consultarEstudiante(db: Db, ctx: ContextoIA, identificador: string): Promise<ResultadoHerramienta> {
-  if (!ROLES_DATOS_ALUMNO.includes(ctx.rol ?? "")) {
+  const esDocente = ctx.rol === "DOCENTE";
+  if (!ROLES_DATOS_ALUMNO.includes(ctx.rol ?? "") && !esDocente) {
     return {
       herramienta: "consultar_estudiante", datos: null,
       resumen: "No tiene permiso para consultar datos individuales de alumnos. Use una consulta agregada o solicite acceso a Dirección, Administración o Promotoría.",
@@ -164,7 +170,7 @@ export async function consultarEstudiante(db: Db, ctx: ContextoIA, identificador
   }
 
   const [mat] = await db.select({
-    estado: schema.matriculas.estado, aula: schema.aulas.codigo,
+    estado: schema.matriculas.estado, aula: schema.aulas.codigo, aulaId: schema.aulas.id,
     grado: schema.grados.nombre, nivel: schema.niveles.nombre,
     vacanteReservada: schema.matriculas.vacanteReservada,
   }).from(schema.matriculas)
@@ -174,6 +180,13 @@ export async function consultarEstudiante(db: Db, ctx: ContextoIA, identificador
     .where(and(eq(schema.matriculas.estudianteId, est.id), eq(schema.matriculas.anio, ANIO_LECTIVO), ne(schema.matriculas.estado, "ANULADA")))
     .orderBy(desc(schema.matriculas.creadoEn))
     .limit(1);
+
+  if (esDocente && (!mat || !(ctx.aulasPermitidas ?? []).includes(mat.aulaId))) {
+    return {
+      herramienta: "consultar_estudiante", datos: null,
+      resumen: "No tiene permiso para consultar ese alumno. Como docente, solo puede acceder a los alumnos de su aula asignada.",
+    };
+  }
 
   const vencidas = (await cuotas(db))
     .filter((c) => c.estudianteId === est.id && c.vencimiento <= ctx.fechaCorte)
@@ -264,11 +277,11 @@ export async function consultarMorosidad(db: Db, ctx: ContextoIA): Promise<Resul
 }
 
 /** Herramienta autorizada: comparación de dos fechas de corte. */
-export async function compararPeriodos(db: Db, fechaA: string, fechaB: string): Promise<ResultadoHerramienta> {
-  const recA = await consultarRecaudacion(db, { fechaCorte: fechaA });
-  const recB = await consultarRecaudacion(db, { fechaCorte: fechaB });
-  const morA = await consultarMorosidad(db, { fechaCorte: fechaA });
-  const morB = await consultarMorosidad(db, { fechaCorte: fechaB });
+export async function compararPeriodos(db: Db, fechaA: string, fechaB: string, ctx?: ContextoIA): Promise<ResultadoHerramienta> {
+  const recA = await consultarRecaudacion(db, { ...(ctx ?? {}), fechaCorte: fechaA });
+  const recB = await consultarRecaudacion(db, { ...(ctx ?? {}), fechaCorte: fechaB });
+  const morA = await consultarMorosidad(db, { ...(ctx ?? {}), fechaCorte: fechaA });
+  const morB = await consultarMorosidad(db, { ...(ctx ?? {}), fechaCorte: fechaB });
   const rA = (recA.datos as any).total as number;
   const rB = (recB.datos as any).total as number;
   const dA = (morA.datos as any).deudaVencida as number;
@@ -302,7 +315,7 @@ export async function generarReporte(db: Db, ctx: ContextoIA): Promise<Resultado
 
 export const HERRAMIENTAS_IA: { nombre: HerramientaIA; descripcion: string }[] = [
   { nombre: "consultar_estudiantes", descripcion: "Alumnos registrados/matriculados, distribución por grado, nivel, condición y aula." },
-  { nombre: "consultar_estudiante", descripcion: "Consulta individual por DNI o código exacto; se responde en local y solo para Dirección, Administración y Promotoría." },
+  { nombre: "consultar_estudiante", descripcion: "Consulta individual por DNI o código exacto; se responde en local. Dirección, Administración y Promotoría ven todo; Docente solo su aula." },
   { nombre: "consultar_deudores", descripcion: "Deudores, saldo vencido y antigüedad." },
   { nombre: "consultar_recaudacion", descripcion: "Recaudación total, mensual y por grado." },
   { nombre: "consultar_morosidad", descripcion: "Tasa de morosidad y tramos de atraso." },

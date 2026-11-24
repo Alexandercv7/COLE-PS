@@ -148,7 +148,7 @@ async function ejecutarHerramienta(db: Db, nombre: string, args: any, ctx: Conte
   if (nombre === "comparar_periodos") {
     const a = typeof args?.fechaA === "string" ? args.fechaA : ctx.fechaCorte;
     const b = typeof args?.fechaB === "string" ? args.fechaB : ctx.fechaCorte;
-    return compararPeriodos(db, a, b);
+    return compararPeriodos(db, a, b, ctx);
   }
   if (nombre === "generar_reporte") return generarReporte(db, { ...ctx, fechaCorte });
   throw new Error(`Herramienta no autorizada: ${nombre}`);

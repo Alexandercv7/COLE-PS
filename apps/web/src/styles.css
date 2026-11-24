@@ -76,6 +76,13 @@ pre.json { background:#f3f5f9; padding:10px; border-radius:4px; overflow:auto; m
 .msg.user { align-self:flex-end; background:var(--azul2); color:#fff; border-bottom-right-radius:2px; }
 .msg.assistant { align-self:flex-start; background:#f1f4fa; color:var(--texto); border:1px solid var(--borde); border-bottom-left-radius:2px; }
 .msg .meta { font-size:10px; color:var(--suave); margin-top:6px; }
+.msg .fuente { display:flex; flex-wrap:wrap; gap:4px 10px; margin-top:6px; padding-top:6px; border-top:1px solid #e6ebf3; font-size:10px; color:var(--suave); }
+.msg .fuente span { white-space:nowrap; }
+.msg .fuente span:first-child { color:var(--azul); font-weight:700; }
+.feedback { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:10px; color:var(--suave); }
+.feedback button { border:1px solid var(--borde); background:#fff; border-radius:12px; padding:2px 7px; font-size:12px; }
+.feedback button.activo { border-color:var(--verde); background:#edf7e8; }
+.feedback .gracias { color:var(--verde); font-weight:700; }
 .msg details summary { cursor:pointer; }
 .chat-input { display:flex; gap:10px; margin-top:12px; }
 .chat-input input { flex:1; }

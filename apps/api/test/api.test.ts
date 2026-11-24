@@ -373,6 +373,9 @@ describe("REQ-17 configuración de proveedores de IA", () => {
       expect(r.body.aviso).toContain("modo local");
       expect(r.body.herramienta).toBe("consultar_morosidad");
       expect(r.body.respuesta).toContain("morosidad");
+      const fb = await t.llamar("POST", "/api/ia/feedback", dir, { consultaId: r.body.id, valor: 1 });
+      expect(fb.status).toBe(200);
+      expect(fb.body).toMatchObject({ ok: true, valor: 1 });
     } finally {
       spy.mockRestore();
       await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
