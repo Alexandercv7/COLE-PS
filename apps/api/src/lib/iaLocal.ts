@@ -27,12 +27,6 @@ const fechasEnTexto = (texto: string): string[] => {
   return [...new Set(out)];
 };
 
-/** Detecta si la pregunta requiere una de las herramientas de datos. */
-export function esConsultaDeDatos(pregunta: string): boolean {
-  const t = normalizar(pregunta);
-  return /(compara|comparacion|evolucion|variacion|periodo|reporte|resumen ejecutivo|consolidado|deudor|deuda|debe|adeuda|moroso|recaud|ingreso|cobr|pago|moros|atras|vencid|impag|pendiente)/.test(t);
-}
-
 export interface RespuestaLocal {
   respuesta: string;
   herramienta: HerramientaIA | null;

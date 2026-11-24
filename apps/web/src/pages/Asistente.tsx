@@ -167,7 +167,7 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
       <div className="acciones">
         <span
           className={`chip ${estado?.iaExterna ? "verde" : ""}`}
-          title={estado?.iaExterna ? "Las consultas de datos usan el proveedor externo; los saludos y la ayuda se responden en local. Si el proveedor falla, también se responde en local." : "El asistente responde localmente con las herramientas autorizadas."}
+          title={estado?.iaExterna ? "Todas las consultas usan el proveedor externo. Si falla, el asistente responde en modo local." : "El asistente responde localmente con las herramientas autorizadas."}
         >
           {estado?.iaExterna ? `${estado.proveedor} activo` : "Modo local · sin IA externa"}
         </span>

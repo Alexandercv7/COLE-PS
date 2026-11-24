@@ -321,18 +321,22 @@ describe("REQ-17 configuración de proveedores de IA", () => {
     await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
   });
 
-  it("resuelve consultas generales en local sin llamar al proveedor externo", async () => {
+  it("usa el proveedor externo también para consultas generales", async () => {
     const dir = await t.token("10000002", "DIRECCION");
     await t.llamar("PUT", "/api/ia/config", dir, {
       proveedor: "OPENAI", modelo: "gpt-4o-mini", endpoint: "https://api.openai.com/v1",
       apiKey: "sk-test-1234567890", activo: true,
     });
-    const spy = vi.spyOn(globalThis, "fetch");
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(
+      JSON.stringify({ choices: [{ message: { role: "assistant", content: "Hola, soy el asistente y puedo ayudarte." } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ));
     try {
       const r = await t.llamar("POST", "/api/ia/consultar", dir, { pregunta: "hola", fechaCorte: "2027-06-15" });
       expect(r.status).toBe(200);
-      expect(r.body).toMatchObject({ modo: "LOCAL", proveedor: "LOCAL", aviso: null });
-      expect(spy).not.toHaveBeenCalled();
+      expect(r.body).toMatchObject({ modo: "EXTERNO", proveedor: "OPENAI" });
+      expect(r.body.respuesta).toContain("Hola, soy el asistente");
+      expect(spy).toHaveBeenCalled();
     } finally {
       spy.mockRestore();
       await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });

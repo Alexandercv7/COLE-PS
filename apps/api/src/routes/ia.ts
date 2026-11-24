@@ -5,7 +5,7 @@ import { desc, eq } from "drizzle-orm";
 import { schema, type Db } from "../db/client";
 import { auditar } from "../lib/audit";
 import { fechaSistema } from "../lib/env";
-import { EJEMPLOS_IA, esConsultaDeDatos, responderLocal } from "../lib/iaLocal";
+import { EJEMPLOS_IA, responderLocal } from "../lib/iaLocal";
 import { HERRAMIENTAS_IA } from "../lib/iaTools";
 import { probarProveedor, responderExterno } from "../lib/iaExterno";
 import { cifrarSecreto, descifrarSecreto } from "../lib/secretos";
@@ -94,7 +94,7 @@ ia.get("/estado", requiereRol(...LECTURA), async (c) => {
     iaExterna: externa,
     fechaSistema: fechaSistema(c.env),
     mensaje: externa
-      ? `Proveedor externo configurado: ${config!.proveedor} / ${config!.modelo}. Las consultas de datos (deudores, recaudación, morosidad, comparación o reporte) usan la IA externa. Los saludos y la ayuda se responden en modo local. Si el proveedor falla, también se responde en modo local.`
+      ? `Proveedor externo configurado: ${config!.proveedor} / ${config!.modelo}. Todas las consultas usan la IA externa. Si el proveedor falla, el asistente responde en modo local.`
       : "Modo local activo: responde con herramientas autorizadas y no requiere API key. Puede configurar un proveedor externo con su API Key.",
     proveedores: listaProveedores(config),
     herramientas: HERRAMIENTAS_IA,
@@ -191,8 +191,6 @@ ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema
   const ctx = { fechaCorte, gradoId: d.gradoId ?? null, aulaId: d.aulaId ?? null };
   const config = await leerConfig(db);
   const externa = !!config && config.activo && config.proveedor !== "LOCAL" && !!config.apiKeyCifrada;
-  // Las consultas generales se resuelven en local; la IA externa se reserva para datos.
-  const usarExterna = externa && esConsultaDeDatos(d.pregunta);
   const inicio = Date.now();
 
   let respuesta: string;
@@ -203,7 +201,7 @@ ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema
   let aviso: string | null = null;
   let errorProveedor: string | null = null;
 
-  if (usarExterna) {
+  if (externa) {
     try {
       const apiKey = await descifrarSecreto(config!.apiKeyCifrada!, secreto(c.env));
       const cfg = {
