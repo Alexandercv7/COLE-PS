@@ -1,7 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { schema, type Db } from "../db/client";
+import { ANIO_LECTIVO } from "./rules";
 
 export type HerramientaIA =
+  | "consultar_estudiantes"
   | "consultar_deudores"
   | "consultar_recaudacion"
   | "consultar_morosidad"
@@ -59,6 +61,41 @@ async function pagos(db: Db) {
 
 const filtrar = <T extends { gradoId: number; aulaId: number }>(rows: T[], ctx: ContextoIA) =>
   rows.filter((r) => (!ctx.gradoId || r.gradoId === ctx.gradoId) && (!ctx.aulaId || r.aulaId === ctx.aulaId));
+
+/** Herramienta autorizada: alumnos matriculados y su distribución. */
+export async function consultarEstudiantes(db: Db, ctx: ContextoIA): Promise<ResultadoHerramienta> {
+  const filas = filtrar(await db.select({
+    estudianteId: schema.estudiantes.id, estudiante: schema.estudiantes.apellidosNombres,
+    condicion: schema.estudiantes.condicion, aula: schema.aulas.codigo,
+    grado: schema.grados.nombre, nivel: schema.niveles.nombre,
+    gradoId: schema.grados.id, aulaId: schema.aulas.id,
+  }).from(schema.matriculas)
+    .innerJoin(schema.estudiantes, eq(schema.estudiantes.id, schema.matriculas.estudianteId))
+    .innerJoin(schema.aulas, eq(schema.aulas.id, schema.matriculas.aulaId))
+    .innerJoin(schema.grados, eq(schema.grados.id, schema.aulas.gradoId))
+    .innerJoin(schema.niveles, eq(schema.niveles.id, schema.grados.nivelId))
+    .where(and(eq(schema.matriculas.anio, ANIO_LECTIVO), eq(schema.matriculas.estado, "CONFIRMADA"))), ctx);
+
+  type Fila = (typeof filas)[number];
+  const contar = (clave: (f: Fila) => string) => {
+    const mapa = new Map<string, number>();
+    for (const f of filas) mapa.set(clave(f), (mapa.get(clave(f)) ?? 0) + 1);
+    return [...mapa.entries()].map(([nombre, alumnos]) => ({ nombre, alumnos })).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  };
+  const porGrado = contar((f) => f.grado);
+  const porNivel = contar((f) => f.nivel);
+  const porCondicion = contar((f) => f.condicion);
+  const aulas = new Set(filas.map((f) => f.aula)).size;
+  const detalle = porGrado.map((g) => `${g.nombre}: ${g.alumnos}`).join(", ");
+  const resumen = filas.length
+    ? `Al año ${ANIO_LECTIVO} hay ${filas.length} alumno(s) matriculado(s) en ${aulas} aula(s). ` +
+      `Por grado: ${detalle}.`
+    : `No se registran alumnos matriculados y confirmados para ${ANIO_LECTIVO} con los filtros indicados.`;
+  return {
+    herramienta: "consultar_estudiantes", resumen,
+    datos: { anio: ANIO_LECTIVO, total: filas.length, aulas, porGrado, porNivel, porCondicion },
+  };
+}
 
 /** Herramienta autorizada: deudores y deuda vencida. */
 export async function consultarDeudores(db: Db, ctx: ContextoIA): Promise<ResultadoHerramienta> {
@@ -163,6 +200,7 @@ export async function generarReporte(db: Db, ctx: ContextoIA): Promise<Resultado
 }
 
 export const HERRAMIENTAS_IA: { nombre: HerramientaIA; descripcion: string }[] = [
+  { nombre: "consultar_estudiantes", descripcion: "Alumnos matriculados y distribución por grado, nivel y condición." },
   { nombre: "consultar_deudores", descripcion: "Deudores, saldo vencido y antigüedad." },
   { nombre: "consultar_recaudacion", descripcion: "Recaudación total, mensual y por grado." },
   { nombre: "consultar_morosidad", descripcion: "Tasa de morosidad y tramos de atraso." },

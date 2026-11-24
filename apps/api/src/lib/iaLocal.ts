@@ -1,6 +1,6 @@
 import type { Db } from "../db/client";
 import {
-  compararPeriodos, consultarDeudores, consultarMorosidad, consultarRecaudacion,
+  compararPeriodos, consultarDeudores, consultarEstudiantes, consultarMorosidad, consultarRecaudacion,
   generarReporte, type ContextoIA, type HerramientaIA, type ResultadoHerramienta,
 } from "./iaTools";
 
@@ -42,8 +42,16 @@ export async function responderLocal(db: Db, pregunta: string, ctx: ContextoIA):
   const t = normalizar(pregunta);
   const fechas = fechasEnTexto(pregunta);
 
+  const preguntaAlumnos = (
+    /(cuantos|numero|cantidad|total).{0,40}(alumnos?|estudiantes?|matricul)/.test(t) ||
+    /(alumnos?|estudiantes?)\s+(hay|tiene|tengo|matriculad|registrad)/.test(t) ||
+    /poblacion estudiantil/.test(t)
+  ) && !/(deuda|deudor|moros|vencid|recaud|pago)/.test(t);
+
   let resultado: ResultadoHerramienta;
-  if (/(compara|comparacion|evolucion|variacion|periodo)/.test(t)) {
+  if (preguntaAlumnos) {
+    resultado = await consultarEstudiantes(db, ctx);
+  } else if (/(compara|comparacion|evolucion|variacion|periodo)/.test(t)) {
     const a = fechas[0] ?? restarDias(ctx.fechaCorte, 90);
     const b = fechas[1] ?? ctx.fechaCorte;
     resultado = await compararPeriodos(db, a, b);
@@ -58,9 +66,10 @@ export async function responderLocal(db: Db, pregunta: string, ctx: ContextoIA):
   } else {
     return {
       respuesta:
-        "Puedo consultar deudores, recaudación, morosidad, comparar periodos o generar un reporte. " +
-        "Ejemplos: “¿Quiénes son los principales deudores al 15/06/2027?”, “¿Cuánto se recaudó al 15/06/2027?”, " +
-        "“¿Cuál es la tasa de morosidad?”, “Compara la recaudación entre 2027-03-31 y 2027-06-15”.",
+        "Puedo consultar alumnos matriculados, deudores, recaudación, morosidad, comparar periodos o generar un reporte. " +
+        "Ejemplos: “¿Cuántos alumnos hay matriculados?”, “¿Quiénes son los principales deudores al 15/06/2027?”, " +
+        "“¿Cuánto se recaudó al 15/06/2027?”, “¿Cuál es la tasa de morosidad?”, " +
+        "“Compara la recaudación entre 2027-03-31 y 2027-06-15”.",
       herramienta: null,
       herramientas: [],
       datos: null,
@@ -76,6 +85,7 @@ export async function responderLocal(db: Db, pregunta: string, ctx: ContextoIA):
 }
 
 export const EJEMPLOS_IA = [
+  "¿Cuántos alumnos hay matriculados?",
   "¿Quiénes son los principales deudores al 15/06/2027?",
   "¿Cuánto se recaudó al 15/06/2027?",
   "¿Cuál es la tasa de morosidad al 15/06/2027?",

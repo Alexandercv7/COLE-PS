@@ -1,6 +1,6 @@
 import type { Db } from "../db/client";
 import {
-  compararPeriodos, consultarDeudores, consultarMorosidad, consultarRecaudacion,
+  compararPeriodos, consultarDeudores, consultarEstudiantes, consultarMorosidad, consultarRecaudacion,
   generarReporte, type ContextoIA, type HerramientaIA, type ResultadoHerramienta,
 } from "./iaTools";
 
@@ -12,6 +12,20 @@ export interface ConfigExterna {
 }
 
 const TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "consultar_estudiantes",
+      description: "Devuelve la cantidad de alumnos matriculados y su distribución por grado, nivel y condición.",
+      parameters: {
+        type: "object",
+        properties: {
+          gradoId: { type: "integer", description: "Filtro opcional por grado." },
+          aulaId: { type: "integer", description: "Filtro opcional por aula." },
+        },
+      },
+    },
+  },
   {
     type: "function",
     function: {
@@ -114,6 +128,13 @@ async function fetchTimeout(url: string, init: RequestInit, ms = 30000): Promise
 
 async function ejecutarHerramienta(db: Db, nombre: string, args: any, ctx: ContextoIA): Promise<ResultadoHerramienta> {
   const fechaCorte = typeof args?.fechaCorte === "string" ? args.fechaCorte : ctx.fechaCorte;
+  if (nombre === "consultar_estudiantes") {
+    return consultarEstudiantes(db, {
+      ...ctx,
+      gradoId: typeof args?.gradoId === "number" ? args.gradoId : ctx.gradoId,
+      aulaId: typeof args?.aulaId === "number" ? args.aulaId : ctx.aulaId,
+    });
+  }
   if (nombre === "consultar_deudores") {
     return consultarDeudores(db, {
       ...ctx, fechaCorte,

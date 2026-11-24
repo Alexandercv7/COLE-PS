@@ -209,16 +209,17 @@ describe("REQ-08/09/11 pagos y descuentos", () => {
 });
 
 describe("REQ-17 a REQ-22 asistente de IA", () => {
-  it("expone el modo local y las cinco herramientas autorizadas", async () => {
+  it("expone el modo local y las seis herramientas autorizadas", async () => {
     const r = await t.llamar("GET", "/api/ia/estado", admin);
     expect(r.status).toBe(200);
     expect(r.body.modo).toBe("LOCAL");
-    expect(r.body.herramientas).toHaveLength(5);
+    expect(r.body.herramientas).toHaveLength(6);
     expect(r.body.proveedores.find((p: any) => p.id === "LOCAL").disponible).toBe(true);
   });
 
   it("responde deudores, recaudación, morosidad, comparación y reporte", async () => {
     const preguntas = [
+      ["¿Cuántos alumnos hay matriculados?", "consultar_estudiantes"],
       ["¿Quiénes son los principales deudores al 15/06/2027?", "consultar_deudores"],
       ["¿Cuánto se recaudó al 15/06/2027?", "consultar_recaudacion"],
       ["¿Cuál es la tasa de morosidad al 15/06/2027?", "consultar_morosidad"],
