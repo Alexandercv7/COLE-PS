@@ -15,6 +15,7 @@ interface Mensaje {
   aviso?: string;
   feedback?: 1 | -1;
   feedbackEnviado?: boolean;
+  feedbackComentario?: string;
 }
 
 function fechaEnTexto(texto: string): string | null {
@@ -45,6 +46,8 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
   const [fechaCorte, setFechaCorte] = useState("");
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
+  const [feedbackAbierto, setFeedbackAbierto] = useState<number | null>(null);
+  const [comentarioFeedback, setComentarioFeedback] = useState<Record<number, string>>({});
   const [configForm, setConfigForm] = useState({ proveedor: "LOCAL", modelo: "", endpoint: "", apiKey: "", activo: true });
   const [configMsg, setConfigMsg] = useState("");
   const [configError, setConfigError] = useState("");
@@ -116,10 +119,12 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
     }
   }
 
-  async function enviarFeedback(indice: number, consultaId: number, valor: 1 | -1) {
+  async function enviarFeedback(indice: number, consultaId: number, valor: 1 | -1, comentario?: string) {
     try {
-      await api("POST", "/api/ia/feedback", { consultaId, valor });
-      setMensajes((m) => m.map((msg, i) => i === indice ? { ...msg, feedback: valor, feedbackEnviado: true } : msg));
+      await api("POST", "/api/ia/feedback", { consultaId, valor, comentario: comentario?.trim() || undefined });
+      setMensajes((m) => m.map((msg, i) => i === indice
+        ? { ...msg, feedback: valor, feedbackEnviado: true, feedbackComentario: comentario?.trim() || undefined }
+        : msg));
     } catch (e) {
       setError((e as Error).message);
     }
@@ -211,8 +216,27 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
                 {m.rol === "assistant" && m.id && <div className="feedback">
                   <span>¿Fue útil?</span>
                   <button className={m.feedback === 1 ? "activo" : ""} onClick={() => enviarFeedback(i, m.id!, 1)} aria-label="Respuesta útil">👍</button>
-                  <button className={m.feedback === -1 ? "activo" : ""} onClick={() => enviarFeedback(i, m.id!, -1)} aria-label="Respuesta no útil">👎</button>
+                  <button className={m.feedback === -1 ? "activo" : ""} onClick={() => setFeedbackAbierto(feedbackAbierto === i ? null : i)} aria-label="Respuesta no útil">👎</button>
                   {m.feedbackEnviado && <span className="gracias">Gracias por tu feedback</span>}
+                  {feedbackAbierto === i && <div className="feedback-comentario">
+                    <textarea
+                      rows={2}
+                      maxLength={300}
+                      value={comentarioFeedback[i] ?? m.feedbackComentario ?? ""}
+                      onChange={(e) => setComentarioFeedback((c) => ({ ...c, [i]: e.target.value }))}
+                      placeholder="¿Qué faltó o qué estuvo mal? (opcional)"
+                    />
+                    <div className="acciones">
+                      <button className="btn primario" onClick={() => {
+                        void enviarFeedback(i, m.id!, -1, comentarioFeedback[i] ?? m.feedbackComentario);
+                        setFeedbackAbierto(null);
+                      }}>Enviar comentario</button>
+                      <button className="btn" onClick={() => {
+                        void enviarFeedback(i, m.id!, -1);
+                        setFeedbackAbierto(null);
+                      }}>Omitir</button>
+                    </div>
+                  </div>}
                 </div>}
               </div>
             ))}

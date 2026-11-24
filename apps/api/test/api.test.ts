@@ -376,6 +376,11 @@ describe("REQ-17 configuración de proveedores de IA", () => {
       const fb = await t.llamar("POST", "/api/ia/feedback", dir, { consultaId: r.body.id, valor: 1 });
       expect(fb.status).toBe(200);
       expect(fb.body).toMatchObject({ ok: true, valor: 1 });
+      const fb2 = await t.llamar("POST", "/api/ia/feedback", dir, {
+        consultaId: r.body.id, valor: -1, comentario: "Falta el detalle por aula",
+      });
+      expect(fb2.status).toBe(200);
+      expect(fb2.body).toMatchObject({ ok: true, valor: -1 });
     } finally {
       spy.mockRestore();
       await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
