@@ -220,6 +220,7 @@ describe("REQ-17 a REQ-22 asistente de IA", () => {
   it("responde deudores, recaudación, morosidad, comparación y reporte", async () => {
     const preguntas = [
       ["¿Cuántos alumnos hay matriculados?", "consultar_estudiantes"],
+      ["¿Cuántos alumnos hay registrados y matriculados por aula?", "consultar_estudiantes"],
       ["¿Quiénes son los principales deudores al 15/06/2027?", "consultar_deudores"],
       ["¿Cuánto se recaudó al 15/06/2027?", "consultar_recaudacion"],
       ["¿Cuál es la tasa de morosidad al 15/06/2027?", "consultar_morosidad"],
@@ -232,6 +233,11 @@ describe("REQ-17 a REQ-22 asistente de IA", () => {
       expect(r.body.modo).toBe("LOCAL");
       expect(r.body.herramientas).toContain(herramienta);
       expect(r.body.respuesta.length).toBeGreaterThan(20);
+      if (herramienta === "consultar_estudiantes") {
+        expect(r.body.datos.registrados).toBeGreaterThan(0);
+        expect(r.body.datos.matriculados).toBeGreaterThan(0);
+        expect(r.body.datos.porAula.length).toBeGreaterThan(0);
+      }
     }
   });
 

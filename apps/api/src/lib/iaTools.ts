@@ -62,38 +62,75 @@ async function pagos(db: Db) {
 const filtrar = <T extends { gradoId: number; aulaId: number }>(rows: T[], ctx: ContextoIA) =>
   rows.filter((r) => (!ctx.gradoId || r.gradoId === ctx.gradoId) && (!ctx.aulaId || r.aulaId === ctx.aulaId));
 
-/** Herramienta autorizada: alumnos matriculados y su distribución. */
+/** Herramienta autorizada: alumnos registrados, matriculados y matrícula por aula. */
 export async function consultarEstudiantes(db: Db, ctx: ContextoIA): Promise<ResultadoHerramienta> {
   const filas = filtrar(await db.select({
     estudianteId: schema.estudiantes.id, estudiante: schema.estudiantes.apellidosNombres,
     condicion: schema.estudiantes.condicion, aula: schema.aulas.codigo,
     grado: schema.grados.nombre, nivel: schema.niveles.nombre,
     gradoId: schema.grados.id, aulaId: schema.aulas.id,
+    estado: schema.matriculas.estado, vacanteReservada: schema.matriculas.vacanteReservada,
   }).from(schema.matriculas)
     .innerJoin(schema.estudiantes, eq(schema.estudiantes.id, schema.matriculas.estudianteId))
     .innerJoin(schema.aulas, eq(schema.aulas.id, schema.matriculas.aulaId))
     .innerJoin(schema.grados, eq(schema.grados.id, schema.aulas.gradoId))
     .innerJoin(schema.niveles, eq(schema.niveles.id, schema.grados.nivelId))
-    .where(and(eq(schema.matriculas.anio, ANIO_LECTIVO), eq(schema.matriculas.estado, "CONFIRMADA"))), ctx);
+    .where(eq(schema.matriculas.anio, ANIO_LECTIVO)), ctx)
+    .filter((f) => f.estado !== "ANULADA");
+
+  const catalogo = filtrar(await db.select({
+    aula: schema.aulas.codigo, grado: schema.grados.nombre, nivel: schema.niveles.nombre,
+    aforo: schema.aulas.aforo, reservaLey: schema.aulas.reservaLey32289,
+    gradoId: schema.grados.id, aulaId: schema.aulas.id,
+  }).from(schema.aulas)
+    .innerJoin(schema.grados, eq(schema.grados.id, schema.aulas.gradoId))
+    .innerJoin(schema.niveles, eq(schema.niveles.id, schema.grados.nivelId)), ctx);
+
+  const matriculados = filas.filter((f) => f.estado === "CONFIRMADA");
+  const aulasConAlumnos = new Set(filas.map((f) => f.aula)).size;
 
   type Fila = (typeof filas)[number];
-  const contar = (clave: (f: Fila) => string) => {
-    const mapa = new Map<string, number>();
-    for (const f of filas) mapa.set(clave(f), (mapa.get(clave(f)) ?? 0) + 1);
-    return [...mapa.entries()].map(([nombre, alumnos]) => ({ nombre, alumnos })).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const agrupar = (clave: (f: Fila) => string) => {
+    const mapa = new Map<string, { nombre: string; registrados: number; matriculados: number }>();
+    for (const f of filas) {
+      const nombre = clave(f);
+      const g = mapa.get(nombre) ?? { nombre, registrados: 0, matriculados: 0 };
+      g.registrados += 1;
+      if (f.estado === "CONFIRMADA") g.matriculados += 1;
+      mapa.set(nombre, g);
+    }
+    return [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
   };
-  const porGrado = contar((f) => f.grado);
-  const porNivel = contar((f) => f.nivel);
-  const porCondicion = contar((f) => f.condicion);
-  const aulas = new Set(filas.map((f) => f.aula)).size;
-  const detalle = porGrado.map((g) => `${g.nombre}: ${g.alumnos}`).join(", ");
+
+  const porGrado = agrupar((f) => f.grado);
+  const porNivel = agrupar((f) => f.nivel);
+  const porCondicion = agrupar((f) => f.condicion);
+  const porAula = catalogo.map((a) => {
+    const delAula = filas.filter((f) => f.aulaId === a.aulaId);
+    const confirmadas = delAula.filter((f) => f.estado === "CONFIRMADA");
+    return {
+      aula: a.aula, grado: a.grado, nivel: a.nivel, aforo: a.aforo, reservaLey: a.reservaLey,
+      registrados: delAula.length, matriculados: confirmadas.length,
+      reservadas: confirmadas.filter((f) => f.vacanteReservada).length,
+      disponibles: Math.max(0, a.aforo - confirmadas.length),
+    };
+  }).sort((a, b) => `${a.grado} ${a.aula}`.localeCompare(`${b.grado} ${b.aula}`));
+
+  const detalleAulas = porAula.filter((a) => a.registrados > 0)
+    .map((a) => `${a.aula} (${a.grado}): ${a.matriculados}/${a.aforo}`).join("; ");
   const resumen = filas.length
-    ? `Al año ${ANIO_LECTIVO} hay ${filas.length} alumno(s) matriculado(s) en ${aulas} aula(s). ` +
-      `Por grado: ${detalle}.`
-    : `No se registran alumnos matriculados y confirmados para ${ANIO_LECTIVO} con los filtros indicados.`;
+    ? `Al año ${ANIO_LECTIVO} hay ${filas.length} alumno(s) registrado(s): ${matriculados.length} matriculado(s) confirmado(s) ` +
+      `y ${filas.length - matriculados.length} en proceso, en ${aulasConAlumnos} aula(s). ` +
+      `Matrícula por aula: ${detalleAulas}.`
+    : `No se registran alumnos para ${ANIO_LECTIVO} con los filtros indicados.`;
+
   return {
     herramienta: "consultar_estudiantes", resumen,
-    datos: { anio: ANIO_LECTIVO, total: filas.length, aulas, porGrado, porNivel, porCondicion },
+    datos: {
+      anio: ANIO_LECTIVO, registrados: filas.length, matriculados: matriculados.length,
+      enProceso: filas.length - matriculados.length, aulas: aulasConAlumnos,
+      porGrado, porNivel, porCondicion, porAula,
+    },
   };
 }
 
@@ -200,7 +237,7 @@ export async function generarReporte(db: Db, ctx: ContextoIA): Promise<Resultado
 }
 
 export const HERRAMIENTAS_IA: { nombre: HerramientaIA; descripcion: string }[] = [
-  { nombre: "consultar_estudiantes", descripcion: "Alumnos matriculados y distribución por grado, nivel y condición." },
+  { nombre: "consultar_estudiantes", descripcion: "Alumnos registrados/matriculados, distribución por grado, nivel, condición y aula." },
   { nombre: "consultar_deudores", descripcion: "Deudores, saldo vencido y antigüedad." },
   { nombre: "consultar_recaudacion", descripcion: "Recaudación total, mensual y por grado." },
   { nombre: "consultar_morosidad", descripcion: "Tasa de morosidad y tramos de atraso." },

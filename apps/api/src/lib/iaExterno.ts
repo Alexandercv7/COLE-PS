@@ -16,7 +16,7 @@ const TOOLS = [
     type: "function",
     function: {
       name: "consultar_estudiantes",
-      description: "Devuelve la cantidad de alumnos matriculados y su distribución por grado, nivel y condición.",
+      description: "Devuelve alumnos registrados y matriculados, su distribución por grado, nivel y condición, y la matrícula por aula.",
       parameters: {
         type: "object",
         properties: {

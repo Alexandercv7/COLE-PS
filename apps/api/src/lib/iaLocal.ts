@@ -45,6 +45,7 @@ export async function responderLocal(db: Db, pregunta: string, ctx: ContextoIA):
   const preguntaAlumnos = (
     /(cuantos|numero|cantidad|total).{0,40}(alumnos?|estudiantes?|matricul)/.test(t) ||
     /(alumnos?|estudiantes?)\s+(hay|tiene|tengo|matriculad|registrad)/.test(t) ||
+    /(matricula|alumnos?|estudiantes?).{0,20}(por|de)\s+aula/.test(t) ||
     /poblacion estudiantil/.test(t)
   ) && !/(deuda|deudor|moros|vencid|recaud|pago)/.test(t);
 

@@ -49,7 +49,7 @@ La suma demostrable es **24 + 64 + 10 + 6 = 104 HH**, equivalente al **70,3 %** 
    - Mostrar deuda vencida, cuotas, estudiantes, antigüedad promedio, tramos y deuda por grado.
    - Filtrar por grado, aula o tramo.
 5. **Asistente IA** (`/asistente`):
-   - Consultar cantidad de alumnos matriculados, deudores, recaudación, morosidad, comparación de periodos y reporte.
+   - Consultar alumnos registrados/matriculados y matrícula por aula, deudores, recaudación, morosidad, comparación de periodos y reporte.
    - Mostrar las seis herramientas autorizadas y el modo local sin API key.
    - Abrir el menú del avatar (AD) y entrar a **Configuración de IA**; el avatar ya no cierra la sesión.
    - Con perfil Dirección/Promotoría, guardar un proveedor externo y su API Key cifrada. Con Administración se muestra el aviso de restricción.
