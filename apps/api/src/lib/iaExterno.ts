@@ -98,6 +98,7 @@ const SYSTEM = [
   "Para cualquier cifra del colegio debes llamar a una herramienta autorizada; nunca inventes datos.",
   "No ejecutes SQL libre. Si falta un dato, pide una aclaración.",
   "Si una herramienta devuelve un corte, indica la fecha usada.",
+  "No solicites ni reveles nombres ni DNI de alumnos; los datos individuales llegan anonimizados.",
   "Responde en texto plano, sin Markdown, sin asteriscos y sin tablas.",
 ].join(" ");
 
@@ -153,6 +154,27 @@ async function ejecutarHerramienta(db: Db, nombre: string, args: any, ctx: Conte
   throw new Error(`Herramienta no autorizada: ${nombre}`);
 }
 
+/** Quita nombres y DNI antes de enviar resultados de herramientas al proveedor externo. */
+function anonimizarParaExterno(valor: unknown): unknown {
+  const alias = new Map<string, string>();
+  const recorrer = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(recorrer);
+    if (!v || typeof v !== "object") return v;
+    const salida: Record<string, unknown> = {};
+    for (const [clave, dato] of Object.entries(v as Record<string, unknown>)) {
+      if (clave === "dni" || clave === "estudianteDni" || clave === "apoderado") continue;
+      if (clave === "estudiante" && typeof dato === "string") {
+        if (!alias.has(dato)) alias.set(dato, `Estudiante ${alias.size + 1}`);
+        salida[clave] = alias.get(dato);
+      } else {
+        salida[clave] = recorrer(dato);
+      }
+    }
+    return salida;
+  };
+  return recorrer(valor);
+}
+
 export async function responderExterno(
   db: Db, config: ConfigExterna, pregunta: string, ctx: ContextoIA,
 ): Promise<{ respuesta: string; herramientas: HerramientaIA[]; datos: unknown[] }> {
@@ -200,7 +222,7 @@ export async function responderExterno(
         datos.push(resultado.datos);
         messages.push({
           role: "tool", tool_call_id: call.id,
-          content: JSON.stringify(resultado.datos),
+          content: JSON.stringify(anonimizarParaExterno(resultado.datos)),
         });
       }
       continue;

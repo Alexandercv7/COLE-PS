@@ -1,13 +1,30 @@
-import type { Db } from "../db/client";
+import { eq } from "drizzle-orm";
+import { schema, type Db } from "../db/client";
 import {
-  compararPeriodos, consultarDeudores, consultarEstudiantes, consultarMorosidad, consultarRecaudacion,
+  compararPeriodos, consultarDeudores, consultarEstudiante, consultarEstudiantes, consultarMorosidad, consultarRecaudacion,
   generarReporte, type ContextoIA, type HerramientaIA, type ResultadoHerramienta,
 } from "./iaTools";
+
+/** Detecta consultas individuales por DNI, código o nombre. */
+export function esConsultaEstudiante(pregunta: string): boolean {
+  const t = normalizar(pregunta);
+  return /\b\d{8}\b/.test(pregunta) || /\bE2027-\d{4}\b/i.test(pregunta) ||
+    /(alumno|estudiante).{0,30}(llamad|nombre|apellido)/.test(t);
+}
 
 const normalizar = (s: string) => s
   .toLowerCase()
   .normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "");
+
+/** Detecta si la pregunta menciona el nombre de un alumno activo. */
+export async function mencionaAlumno(db: Db, pregunta: string): Promise<boolean> {
+  const t = normalizar(pregunta);
+  const filas = await db.select({ nombre: schema.estudiantes.apellidosNombres })
+    .from(schema.estudiantes).where(eq(schema.estudiantes.activo, true));
+  return filas.some(({ nombre }) => normalizar(nombre).split(/\s+/)
+    .some((parte) => parte.length >= 4 && new RegExp(`\\b${parte.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(t)));
+}
 
 const restarDias = (fecha: string, dias: number) => {
   const d = new Date(`${fecha}T00:00:00Z`);
@@ -48,9 +65,18 @@ export async function responderLocal(db: Db, pregunta: string, ctx: ContextoIA):
     /(matricula|alumnos?|estudiantes?).{0,20}(por|de)\s+aula/.test(t) ||
     /poblacion estudiantil/.test(t)
   ) && !/(deuda|deudor|moros|vencid|recaud|pago)/.test(t);
+  const identificador = pregunta.match(/\bE2027-\d{4}\b/i)?.[0] ?? pregunta.match(/\b\d{8}\b/)?.[0];
+  const buscaPorNombre = /(alumno|estudiante).{0,30}(llamad|nombre|apellido)/.test(t);
 
   let resultado: ResultadoHerramienta;
-  if (preguntaAlumnos) {
+  if (identificador) {
+    resultado = await consultarEstudiante(db, ctx, identificador);
+  } else if (buscaPorNombre) {
+    return {
+      respuesta: "Para proteger los datos de los alumnos, no busco por nombre parcial. Indique el DNI exacto o el código del alumno (por ejemplo, E2027-0001).",
+      herramienta: null, herramientas: [], datos: null,
+    };
+  } else if (preguntaAlumnos) {
     resultado = await consultarEstudiantes(db, ctx);
   } else if (/(compara|comparacion|evolucion|variacion|periodo)/.test(t)) {
     const a = fechas[0] ?? restarDias(ctx.fechaCorte, 90);
@@ -68,6 +94,7 @@ export async function responderLocal(db: Db, pregunta: string, ctx: ContextoIA):
     return {
       respuesta:
         "Puedo consultar alumnos matriculados, deudores, recaudación, morosidad, comparar periodos o generar un reporte. " +
+        "También puedo consultar un alumno por DNI o código exacto (solo Dirección, Administración o Promotoría). " +
         "Ejemplos: “¿Cuántos alumnos hay matriculados?”, “¿Quiénes son los principales deudores al 15/06/2027?”, " +
         "“¿Cuánto se recaudó al 15/06/2027?”, “¿Cuál es la tasa de morosidad?”, " +
         "“Compara la recaudación entre 2027-03-31 y 2027-06-15”.",

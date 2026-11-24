@@ -209,11 +209,11 @@ describe("REQ-08/09/11 pagos y descuentos", () => {
 });
 
 describe("REQ-17 a REQ-22 asistente de IA", () => {
-  it("expone el modo local y las seis herramientas autorizadas", async () => {
+  it("expone el modo local y las siete herramientas autorizadas", async () => {
     const r = await t.llamar("GET", "/api/ia/estado", admin);
     expect(r.status).toBe(200);
     expect(r.body.modo).toBe("LOCAL");
-    expect(r.body.herramientas).toHaveLength(6);
+    expect(r.body.herramientas).toHaveLength(7);
     expect(r.body.proveedores.find((p: any) => p.id === "LOCAL").disponible).toBe(true);
   });
 
@@ -343,7 +343,14 @@ describe("REQ-17 configuración de proveedores de IA", () => {
       expect(r.status).toBe(200);
       expect(r.body).toMatchObject({ modo: "EXTERNO", proveedor: "OPENAI" });
       expect(r.body.respuesta).toContain("Hola, soy el asistente");
-      expect(spy).toHaveBeenCalled();
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      const pii = await t.llamar("POST", "/api/ia/consultar", dir, {
+        pregunta: "¿Cuál es la situación del alumno con DNI 75000001?", fechaCorte: "2027-06-15",
+      });
+      expect(pii.status).toBe(200);
+      expect(pii.body).toMatchObject({ modo: "LOCAL", proveedor: "LOCAL", herramienta: "consultar_estudiante" });
+      expect(spy).toHaveBeenCalledTimes(1);
     } finally {
       spy.mockRestore();
       await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });

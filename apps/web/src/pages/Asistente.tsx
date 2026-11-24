@@ -34,7 +34,7 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
   const [config, setConfig] = useState<any>(null);
   const [historial, setHistorial] = useState<any[]>([]);
   const [mensajes, setMensajes] = useState<Mensaje[]>([
-    { rol: "assistant", texto: "Hola. Soy el asistente del SGP-MPS 2027. Puedo consultar deudores, recaudación, morosidad, comparar periodos o generar un reporte. ¿Qué necesitas?" },
+    { rol: "assistant", texto: "Hola. Soy el asistente del SGP-MPS 2027. Puedo consultar alumnos, deudores, recaudación, morosidad, comparar periodos o generar un reporte. Para un alumno específico, indícame su DNI o código exacto. ¿Qué necesitas?" },
   ]);
   const [pregunta, setPregunta] = useState("");
   const [fechaCorte, setFechaCorte] = useState("");

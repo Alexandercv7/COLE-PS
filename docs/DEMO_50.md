@@ -50,7 +50,8 @@ La suma demostrable es **24 + 64 + 10 + 6 = 104 HH**, equivalente al **70,3 %** 
    - Filtrar por grado, aula o tramo.
 5. **Asistente IA** (`/asistente`):
    - Consultar alumnos registrados/matriculados y matrícula por aula, deudores, recaudación, morosidad, comparación de periodos y reporte.
-   - Mostrar las seis herramientas autorizadas y el modo local sin API key.
+   - Mostrar las siete herramientas autorizadas y el modo local sin API key.
+   - Consultar un alumno por DNI o código exacto con perfil autorizado; la respuesta se genera en local y no se envía al proveedor externo.
    - Abrir el menú del avatar (AD) y entrar a **Configuración de IA**; el avatar ya no cierra la sesión.
    - Con perfil Dirección/Promotoría, guardar un proveedor externo y su API Key cifrada. Con Administración se muestra el aviso de restricción.
 6. **Estudiantes y Matrícula** (`/estudiantes`):
