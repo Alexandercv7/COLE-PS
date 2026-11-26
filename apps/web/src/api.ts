@@ -11,10 +11,11 @@ export const ROLES: { valor: Rol; etiqueta: string }[] = [
   { valor: "SOPORTE", etiqueta: "Soporte técnico" },
 ];
 
-export function leerSesion(): { token: string; usuario: Usuario } | null {
+export interface Sesion { token: string; usuario: Usuario; debeCambiarClave?: boolean }
+export function leerSesion(): Sesion | null {
   try { const s = localStorage.getItem(CLAVE); return s ? JSON.parse(s) : null; } catch { return null; }
 }
-export function guardarSesion(s: { token: string; usuario: Usuario } | null) {
+export function guardarSesion(s: Sesion | null) {
   try { s ? localStorage.setItem(CLAVE, JSON.stringify(s)) : localStorage.removeItem(CLAVE); } catch { /* sin almacenamiento */ }
 }
 

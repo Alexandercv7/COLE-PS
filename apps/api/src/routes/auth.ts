@@ -48,8 +48,26 @@ auth.post("/login", zValidator("json", z.object({
   const token = await sign({
     sub: u.id, dni: u.dni, nombres: u.nombres, rol: u.rol, docenteId: u.docenteId,
     exp: Math.floor(ahora.getTime() / 1000) + SESION_HORAS * 3600,
+    ...(u.debeCambiarClave ? { cc: true } : {}),
   }, c.env.JWT_SECRET, "HS256");
   await auditar(db, { usuarioId: u.id, usuarioDni: dni, accion: "LOGIN", ip });
+  return c.json({ token, usuario: { id: u.id, dni: u.dni, nombres: u.nombres, rol: u.rol }, debeCambiarClave: u.debeCambiarClave });
+});
+
+/** Cambio de clave del propio usuario (obligatorio tras una clave temporal). Devuelve un token nuevo. */
+auth.post("/cambiar-clave", requiereSesion, zValidator("json", z.object({ actual: z.string().min(1), nueva: z.string() })), async (c) => {
+  const db = c.get("db"); const yo = c.get("usuario"); const { actual, nueva } = c.req.valid("json");
+  const [u] = await db.select().from(schema.usuarios).where(eq(schema.usuarios.id, yo.id)).limit(1);
+  if (!u || !u.activo || !(await verifyPassword(actual, u.passwordHash))) {
+    await auditar(db, { usuarioId: yo.id, usuarioDni: yo.dni, accion: "CAMBIAR_CLAVE", resultado: "ERROR", ip: ipDe(c) });
+    return c.json({ error: "La clave actual no es correcta." }, 400);
+  }
+  if (!passwordValida(nueva)) return c.json({ error: "La nueva clave debe tener al menos 8 caracteres con letras y números." }, 400);
+  if (nueva === actual) return c.json({ error: "La nueva clave debe ser distinta de la actual." }, 400);
+  await db.update(schema.usuarios).set({ passwordHash: await hashPassword(nueva), debeCambiarClave: false }).where(eq(schema.usuarios.id, u.id));
+  await auditar(db, { usuarioId: u.id, usuarioDni: u.dni, accion: "CAMBIAR_CLAVE", ip: ipDe(c) });
+  const token = await sign({ sub: u.id, dni: u.dni, nombres: u.nombres, rol: u.rol, docenteId: u.docenteId,
+    exp: Math.floor(Date.now() / 1000) + SESION_HORAS * 3600 }, c.env.JWT_SECRET, "HS256");
   return c.json({ token, usuario: { id: u.id, dni: u.dni, nombres: u.nombres, rol: u.rol } });
 });
 

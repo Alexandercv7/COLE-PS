@@ -21,6 +21,9 @@ export const requiereSesion = createMiddleware<AppEnv>(async (c, next) => {
       id: Number(p.sub), dni: String(p.dni), nombres: String(p.nombres), rol: p.rol as Rol,
       docenteId: (p.docenteId as number | null) ?? null, anio: ANIO_LECTIVO,
     });
+    if (p.cc === true && !c.req.path.startsWith("/api/auth/")) {
+      return c.json({ error: "Debe cambiar su clave temporal antes de continuar.", codigo: "CAMBIO_CLAVE" }, 403);
+    }
   } catch {
     return c.json({ error: "Sesión inválida o vencida." }, 401);
   }

@@ -104,7 +104,7 @@ export async function sembrar(db: Db, opts: { demo?: boolean } = {}) {
       const [d] = await db.select().from(schema.docentes).where(eq(schema.docentes.dni, u.dni));
       docenteId = d!.id;
     }
-    await db.insert(schema.usuarios).values({ ...u, passwordHash: hash, docenteId }).onConflictDoNothing();
+    await db.insert(schema.usuarios).values({ ...u, passwordHash: hash, docenteId, debeCambiarClave: true }).onConflictDoNothing();
   }
 
   if (opts.demo) {

@@ -39,7 +39,7 @@ usuariosRoutes.get("/", async (c) => {
 
 usuariosRoutes.post("/", zValidator("json", z.object({
   dni: z.string().regex(DNI_RE), nombres: z.string().trim().min(5).max(120),
-  email: z.string().email().optional().or(z.literal("")), rol: rolSchema,
+  email: z.string().email().optional().or(z.literal("")), rol: rolSchema, clave: z.string().optional(),
 })), async (c) => {
   const db = c.get("db"); const yo = c.get("usuario"); const d = c.req.valid("json");
   if (!ROLES_QUE_ASIGNA[yo.rol].includes(d.rol)) return c.json({ error: "No puede asignar ese rol." }, 403);
@@ -50,9 +50,10 @@ usuariosRoutes.post("/", zValidator("json", z.object({
     const [doc] = await db.select().from(schema.docentes).where(eq(schema.docentes.dni, d.dni)).limit(1);
     docenteId = doc?.id ?? (await db.insert(schema.docentes).values({ dni: d.dni, nombres: d.nombres.toUpperCase(), email: d.email || null }).returning({ id: schema.docentes.id }))[0].id;
   }
-  const temporal = claveTemporal();
+  if (d.clave && !passwordValida(d.clave)) return c.json({ error: "La clave debe tener al menos 8 caracteres con letras y números." }, 400);
+  const temporal = d.clave || claveTemporal();
   const [u] = await db.insert(schema.usuarios).values({
-    dni: d.dni, nombres: d.nombres.toUpperCase(), email: d.email || null, rol: d.rol, docenteId, passwordHash: await hashPassword(temporal),
+    dni: d.dni, nombres: d.nombres.toUpperCase(), email: d.email || null, rol: d.rol, docenteId, passwordHash: await hashPassword(temporal), debeCambiarClave: true,
   }).returning();
   await auditar(db, { usuarioId: yo.id, usuarioDni: yo.dni, accion: "USUARIO_CREAR", entidad: "usuario", entidadId: u.id, detalle: { rol: u.rol }, ip: ipDe(c) });
   return c.json({ usuario: publico(u), claveTemporal: temporal }, 201);
@@ -87,14 +88,16 @@ usuariosRoutes.patch("/:id", zValidator("json", z.object({
 });
 
 /** Restablece la clave: genera una temporal que se muestra una sola vez (reemplaza la recuperación por correo). */
-usuariosRoutes.post("/:id/restablecer", async (c) => {
+usuariosRoutes.post("/:id/restablecer", zValidator("json", z.object({ clave: z.string().optional() }).default({})), async (c) => {
   const db = c.get("db"); const yo = c.get("usuario"); const id = Number(c.req.param("id"));
   const [u] = await db.select().from(schema.usuarios).where(eq(schema.usuarios.id, id)).limit(1);
   if (!u) return c.json({ error: "Usuario no encontrado." }, 404);
   if (!ROLES_QUE_ASIGNA[yo.rol].includes(u.rol)) return c.json({ error: "No puede modificar a este usuario." }, 403);
-  const temporal = claveTemporal();
+  const pedida = c.req.valid("json").clave;
+  if (pedida && !passwordValida(pedida)) return c.json({ error: "La clave debe tener al menos 8 caracteres con letras y números." }, 400);
+  const temporal = pedida || claveTemporal();
   if (!passwordValida(temporal)) return c.json({ error: "No se pudo generar la clave." }, 500);
-  await db.update(schema.usuarios).set({ passwordHash: await hashPassword(temporal), intentosFallidos: 0, bloqueadoHasta: null }).where(eq(schema.usuarios.id, id));
+  await db.update(schema.usuarios).set({ passwordHash: await hashPassword(temporal), intentosFallidos: 0, bloqueadoHasta: null, debeCambiarClave: true }).where(eq(schema.usuarios.id, id));
   await auditar(db, { usuarioId: yo.id, usuarioDni: yo.dni, accion: "USUARIO_RESTABLECER_CLAVE", entidad: "usuario", entidadId: id, ip: ipDe(c) });
   return c.json({ claveTemporal: temporal });
 });

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { guardarSesion, leerSesion, type Usuario } from "./api";
+import { guardarSesion, leerSesion, type Sesion } from "./api";
 import Layout from "./Layout";
 import Login from "./pages/Login";
 import Estudiantes from "./pages/Estudiantes";
@@ -13,10 +13,11 @@ import Pagos from "./pages/Pagos";
 import Deudas from "./pages/Deudas";
 import Asistente from "./pages/Asistente";
 import Usuarios from "./pages/Usuarios";
+import CambiarClave from "./pages/CambiarClave";
 
 export default function App() {
   const [sesion, setSesion] = useState(leerSesion());
-  const entrar = (s: { token: string; usuario: Usuario }) => { guardarSesion(s); setSesion(s); };
+  const entrar = (s: Sesion) => { guardarSesion(s); setSesion(s); };
   const salir = () => { guardarSesion(null); setSesion(null); };
 
   if (!sesion) return (
@@ -25,6 +26,7 @@ export default function App() {
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   );
+  if (sesion.debeCambiarClave) return <CambiarClave usuario={sesion.usuario} onListo={entrar} onSalir={salir} />;
   return (
     <Routes>
       <Route element={<Layout usuario={sesion.usuario} onSalir={salir} />}>

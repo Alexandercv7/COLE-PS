@@ -36,6 +36,13 @@
       "when": 1794089336000,
       "tag": "0004_feedback_ia",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794175736000,
+      "tag": "0005_cambio_clave_obligatorio",
+      "breakpoints": true
     }
   ]
 }

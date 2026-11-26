@@ -129,3 +129,7 @@ pre.json { background:#f3f5f9; padding:10px; border-radius:4px; overflow:auto; m
 .clave-temporal { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:18px; letter-spacing:.08em; background:#fff; border:1px dashed var(--azul); padding:8px 12px; border-radius:6px; display:inline-block; user-select:all; }
 .form-usuario { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; padding:16px; align-items:end; }
 .form-usuario .campo { grid-column:auto; }
+
+.mostrar-claves { display:flex; align-items:center; gap:8px; margin:0 0 12px; }
+.mostrar-claves input { width:auto; margin:0; }
+.mostrar-claves label { margin:0; font-size:13px; }

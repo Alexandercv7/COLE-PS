@@ -40,6 +40,7 @@ export const usuarios = pgTable("usuarios", {
   activo: boolean("activo").notNull().default(true),
   intentosFallidos: integer("intentos_fallidos").notNull().default(0),
   bloqueadoHasta: timestamp("bloqueado_hasta", { withTimezone: true }),
+  debeCambiarClave: boolean("debe_cambiar_clave").notNull().default(false),
   creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("usuarios_dni_uq").on(t.dni)]);
 

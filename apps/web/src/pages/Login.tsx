@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { api, ErrorApi, ROLES, type Rol, type Usuario } from "../api";
+import { api, ErrorApi, ROLES, type Rol, type Sesion } from "../api";
 
 
-export default function Login({ onEntrar }: { onEntrar: (s: { token: string; usuario: Usuario }) => void }) {
+export default function Login({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
   const [rol, setRol] = useState<Rol>("ADMINISTRACION");
   const [dni, setDni] = useState("");
   const [password, setPassword] = useState("");
