@@ -5,7 +5,7 @@ import { desc, eq } from "drizzle-orm";
 import { schema, type Db } from "../db/client";
 import { auditar } from "../lib/audit";
 import { fechaSistema } from "../lib/env";
-import { EJEMPLOS_IA, esConsultaDeDatos, responderLocal } from "../lib/iaLocal";
+import { EJEMPLOS_IA, esConsultaEstudiante, mencionaAlumno, responderLocal } from "../lib/iaLocal";
 import { HERRAMIENTAS_IA } from "../lib/iaTools";
 import { probarProveedor, responderExterno } from "../lib/iaExterno";
 import { cifrarSecreto, descifrarSecreto } from "../lib/secretos";
@@ -39,6 +39,11 @@ const configSchema = z.object({
   endpoint: z.string().trim().url("Ingrese una URL válida.").optional().or(z.literal("")),
   apiKey: z.string().trim().min(10, "La API Key es demasiado corta.").max(300).optional().or(z.literal("")),
   activo: z.boolean().default(true),
+});
+const feedbackSchema = z.object({
+  consultaId: z.number().int().positive(),
+  valor: z.union([z.literal(1), z.literal(-1)]),
+  comentario: z.string().trim().max(500).optional(),
 });
 
 const secreto = (env: AppEnv["Bindings"]) => env.IA_ENCRYPTION_KEY || env.JWT_SECRET;
@@ -85,17 +90,20 @@ function listaProveedores(c: Awaited<ReturnType<typeof leerConfig>>) {
 /** Estado del asistente: local o proveedor externo activo. */
 ia.get("/estado", requiereRol(...LECTURA), async (c) => {
   const db = c.get("db");
+  const u = c.get("usuario");
   const config = await leerConfig(db);
   const externa = !!config && config.activo && config.proveedor !== "LOCAL" && !!config.apiKeyCifrada;
+  const limiteAula = u.rol === "DOCENTE" ? " Su acceso está limitado a su aula asignada." : "";
   return c.json({
     modo: externa ? "EXTERNO" : "LOCAL",
     proveedor: externa ? config!.proveedor : "LOCAL",
     modelo: externa ? config!.modelo : null,
     iaExterna: externa,
+    alcance: u.rol === "DOCENTE" ? "AULA" : "INSTITUCION",
     fechaSistema: fechaSistema(c.env),
-    mensaje: externa
-      ? `Proveedor externo configurado: ${config!.proveedor} / ${config!.modelo}. Las consultas de datos (deudores, recaudación, morosidad, comparación o reporte) usan la IA externa. Los saludos y la ayuda se responden en modo local. Si el proveedor falla, también se responde en modo local.`
-      : "Modo local activo: responde con herramientas autorizadas y no requiere API key. Puede configurar un proveedor externo con su API Key.",
+    mensaje: (externa
+      ? `Proveedor externo configurado: ${config!.proveedor} / ${config!.modelo}. Las consultas generales y los datos agregados usan la IA externa; las consultas individuales de alumnos se resuelven en local por privacidad. Si el proveedor falla, el asistente responde en modo local.`
+      : "Modo local activo: responde con herramientas autorizadas y no requiere API key. Puede configurar un proveedor externo con su API Key.") + limiteAula,
     proveedores: listaProveedores(config),
     herramientas: HERRAMIENTAS_IA,
     ejemplos: EJEMPLOS_IA,
@@ -182,17 +190,51 @@ ia.get("/historial", requiereRol(...LECTURA), async (c) => {
   return c.json({ total: filas.length, filas });
 });
 
+/** Feedback del usuario sobre una respuesta concreta. */
+ia.post("/feedback", requiereRol(...LECTURA), zValidator("json", feedbackSchema), async (c) => {
+  const db = c.get("db");
+  const u = c.get("usuario");
+  const d = c.req.valid("json");
+  const [consulta] = await db.select({ usuarioId: schema.consultasIa.usuarioId })
+    .from(schema.consultasIa).where(eq(schema.consultasIa.id, d.consultaId)).limit(1);
+  if (!consulta) return c.json({ error: "Consulta no encontrada." }, 404);
+  if (consulta.usuarioId !== u.id) return c.json({ error: "No puede calificar una consulta de otro usuario." }, 403);
+
+  await db.insert(schema.feedbackIa).values({
+    consultaId: d.consultaId, usuarioId: u.id, valor: d.valor, comentario: d.comentario ?? null,
+  }).onConflictDoUpdate({
+    target: [schema.feedbackIa.consultaId, schema.feedbackIa.usuarioId],
+    set: { valor: d.valor, comentario: d.comentario ?? null, creadoEn: new Date() },
+  });
+
+  await auditar(db, {
+    usuarioId: u.id, usuarioDni: u.dni, accion: "IA_FEEDBACK", entidad: "feedback_ia",
+    entidadId: d.consultaId, detalle: { valor: d.valor, comentario: d.comentario ?? null }, ip: ipDe(c),
+  });
+  return c.json({ ok: true, valor: d.valor });
+});
+
 /** REQ-19 / REQ-20: consulta en lenguaje natural con herramientas autorizadas. */
 ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema), async (c) => {
   const db = c.get("db");
   const u = c.get("usuario");
   const d = c.req.valid("json");
   const fechaCorte = d.fechaCorte ?? fechaSistema(c.env);
-  const ctx = { fechaCorte, gradoId: d.gradoId ?? null, aulaId: d.aulaId ?? null };
+  let aulasPermitidas: number[] | undefined;
+  if (u.rol === "DOCENTE") {
+    const asignadas = await db.select({ id: schema.aulas.id }).from(schema.aulas)
+      .where(eq(schema.aulas.docenteTutorId, u.docenteId ?? -1));
+    aulasPermitidas = asignadas.map((a) => a.id);
+  }
+  const ctx = {
+    fechaCorte, gradoId: d.gradoId ?? null, aulaId: d.aulaId ?? null,
+    rol: u.rol, aulasPermitidas,
+  };
   const config = await leerConfig(db);
   const externa = !!config && config.activo && config.proveedor !== "LOCAL" && !!config.apiKeyCifrada;
-  // Las consultas generales se resuelven en local; la IA externa se reserva para datos.
-  const usarExterna = externa && esConsultaDeDatos(d.pregunta);
+  // Las consultas individuales de alumnos se resuelven en local y nunca se envían al proveedor externo.
+  const consultaIndividual = esConsultaEstudiante(d.pregunta) || await mencionaAlumno(db, d.pregunta);
+  const usarExterna = externa && !consultaIndividual;
   const inicio = Date.now();
 
   let respuesta: string;
@@ -245,12 +287,24 @@ ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema
   await auditar(db, {
     usuarioId: u.id, usuarioDni: u.dni, accion: "IA_CONSULTA", entidad: "consulta_ia",
     entidadId: consulta!.id,
-    detalle: { pregunta: d.pregunta, herramientas, modo, proveedor, aviso, errorProveedor },
+    detalle: { pregunta: d.pregunta, herramientas, modo, proveedor, aviso, errorProveedor, consultaIndividual },
     ip: ipDe(c),
   });
 
   return c.json({
     id: consulta!.id, fechaCorte, respuesta, herramienta: herramientas[0] ?? null, herramientas, datos,
+    fuente: {
+      herramienta: herramientas[0] ?? null,
+      herramientas,
+      fechaCorte,
+      filtros: {
+        gradoId: d.gradoId ?? null,
+        aulaId: d.aulaId ?? null,
+        aulasPermitidas: aulasPermitidas ?? null,
+      },
+      modo,
+      proveedor,
+    },
     modo, proveedor, iaExterna: modo === "EXTERNO", aviso, duracionMs,
   });
 });

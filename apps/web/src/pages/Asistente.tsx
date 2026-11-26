@@ -5,11 +5,17 @@ import { api, type Usuario } from "../api";
 interface Mensaje {
   rol: "user" | "assistant";
   texto: string;
+  id?: number;
+  fechaCorte?: string;
+  fuente?: any;
   herramientas?: string[];
   datos?: any;
   modo?: string;
   proveedor?: string;
   aviso?: string;
+  feedback?: 1 | -1;
+  feedbackEnviado?: boolean;
+  feedbackComentario?: string;
 }
 
 function fechaEnTexto(texto: string): string | null {
@@ -34,12 +40,14 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
   const [config, setConfig] = useState<any>(null);
   const [historial, setHistorial] = useState<any[]>([]);
   const [mensajes, setMensajes] = useState<Mensaje[]>([
-    { rol: "assistant", texto: "Hola. Soy el asistente del SGP-MPS 2027. Puedo consultar deudores, recaudación, morosidad, comparar periodos o generar un reporte. ¿Qué necesitas?" },
+    { rol: "assistant", texto: "Hola. Soy el asistente del SGP-MPS 2027. Puedo consultar alumnos, deudores, recaudación, morosidad, comparar periodos o generar un reporte. Para un alumno específico, indícame su DNI o código exacto. ¿Qué necesitas?" },
   ]);
   const [pregunta, setPregunta] = useState("");
   const [fechaCorte, setFechaCorte] = useState("");
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
+  const [feedbackAbierto, setFeedbackAbierto] = useState<number | null>(null);
+  const [comentarioFeedback, setComentarioFeedback] = useState<Record<number, string>>({});
   const [configForm, setConfigForm] = useState({ proveedor: "LOCAL", modelo: "", endpoint: "", apiKey: "", activo: true });
   const [configMsg, setConfigMsg] = useState("");
   const [configError, setConfigError] = useState("");
@@ -98,8 +106,9 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
     try {
       const r = await api("POST", "/api/ia/consultar", { pregunta: p, fechaCorte: fecha });
       setMensajes((m) => [...m, {
-        rol: "assistant", texto: r.respuesta, herramientas: r.herramientas,
-        datos: r.datos, modo: r.modo, proveedor: r.proveedor, aviso: r.aviso,
+        rol: "assistant", texto: r.respuesta, id: r.id, fechaCorte: r.fechaCorte,
+        fuente: r.fuente, herramientas: r.herramientas, datos: r.datos,
+        modo: r.modo, proveedor: r.proveedor, aviso: r.aviso,
       }]);
       cargarHistorial();
       cargarEstado();
@@ -107,6 +116,17 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
       setError((e as Error).message);
     } finally {
       setCargando(false);
+    }
+  }
+
+  async function enviarFeedback(indice: number, consultaId: number, valor: 1 | -1, comentario?: string) {
+    try {
+      await api("POST", "/api/ia/feedback", { consultaId, valor, comentario: comentario?.trim() || undefined });
+      setMensajes((m) => m.map((msg, i) => i === indice
+        ? { ...msg, feedback: valor, feedbackEnviado: true, feedbackComentario: comentario?.trim() || undefined }
+        : msg));
+    } catch (e) {
+      setError((e as Error).message);
     }
   }
 
@@ -167,7 +187,7 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
       <div className="acciones">
         <span
           className={`chip ${estado?.iaExterna ? "verde" : ""}`}
-          title={estado?.iaExterna ? "Las consultas de datos usan el proveedor externo; los saludos y la ayuda se responden en local. Si el proveedor falla, también se responde en local." : "El asistente responde localmente con las herramientas autorizadas."}
+          title={estado?.iaExterna ? "Todas las consultas usan el proveedor externo. Si falla, el asistente responde en modo local." : "El asistente responde localmente con las herramientas autorizadas."}
         >
           {estado?.iaExterna ? `${estado.proveedor} activo` : "Modo local · sin IA externa"}
         </span>
@@ -183,11 +203,41 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
             {mensajes.map((m, i) => (
               <div key={i} className={`msg ${m.rol}`}>
                 <div>{m.texto}</div>
-                {!!m.herramientas?.length && <div className="meta" style={m.modo === "EXTERNO" ? { color: "var(--verde)", fontWeight: 700 } : undefined}>
-                  Herramientas: {m.herramientas.join(", ")}{m.modo ? ` · ${m.modo === "EXTERNO" ? `IA externa ${m.proveedor}` : m.modo}` : ""}
+                {!!m.herramientas?.length && <div className="fuente">
+                  <span>Fuente: {m.herramientas.join(", ")}</span>
+                  <span>Corte: {m.fechaCorte ?? "—"}</span>
+                  <span>{m.modo === "EXTERNO" ? `IA externa ${m.proveedor}` : "Modo local"}</span>
+                  {m.fuente?.filtros?.gradoId && <span>Grado: {m.fuente.filtros.gradoId}</span>}
+                  {m.fuente?.filtros?.aulaId && <span>Aula: {m.fuente.filtros.aulaId}</span>}
+                  {!!m.fuente?.filtros?.aulasPermitidas?.length && <span>Alcance: aula asignada</span>}
                 </div>}
                 {m.aviso && <div className="meta" style={{ color: "var(--naranja)" }}>{m.aviso}</div>}
                 {m.datos && <details className="meta"><summary>Ver datos de la consulta</summary><pre className="json">{JSON.stringify(m.datos, null, 2)}</pre></details>}
+                {m.rol === "assistant" && m.id && <div className="feedback">
+                  <span>¿Fue útil?</span>
+                  <button className={m.feedback === 1 ? "activo" : ""} onClick={() => enviarFeedback(i, m.id!, 1)} aria-label="Respuesta útil">👍</button>
+                  <button className={m.feedback === -1 ? "activo" : ""} onClick={() => setFeedbackAbierto(feedbackAbierto === i ? null : i)} aria-label="Respuesta no útil">👎</button>
+                  {m.feedbackEnviado && <span className="gracias">Gracias por tu feedback</span>}
+                  {feedbackAbierto === i && <div className="feedback-comentario">
+                    <textarea
+                      rows={2}
+                      maxLength={300}
+                      value={comentarioFeedback[i] ?? m.feedbackComentario ?? ""}
+                      onChange={(e) => setComentarioFeedback((c) => ({ ...c, [i]: e.target.value }))}
+                      placeholder="¿Qué faltó o qué estuvo mal? (opcional)"
+                    />
+                    <div className="acciones">
+                      <button className="btn primario" onClick={() => {
+                        void enviarFeedback(i, m.id!, -1, comentarioFeedback[i] ?? m.feedbackComentario);
+                        setFeedbackAbierto(null);
+                      }}>Enviar comentario</button>
+                      <button className="btn" onClick={() => {
+                        void enviarFeedback(i, m.id!, -1);
+                        setFeedbackAbierto(null);
+                      }}>Omitir</button>
+                    </div>
+                  </div>}
+                </div>}
               </div>
             ))}
             {cargando && <div className="msg assistant">Consultando las herramientas autorizadas…</div>}

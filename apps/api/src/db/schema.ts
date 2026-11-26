@@ -6,7 +6,7 @@
  * mediante migraciones versionadas (RNF-08).
  */
 import {
-  pgTable, pgEnum, serial, integer, text, boolean, timestamp, date, numeric,
+  pgTable, pgEnum, serial, integer, smallint, text, boolean, timestamp, date, numeric,
   jsonb, uniqueIndex, index, primaryKey,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -265,6 +265,16 @@ export const consultasIa = pgTable("consultas_ia", {
   duracionMs: integer("duracion_ms").notNull().default(0),
   creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("consultas_ia_usuario_idx").on(t.usuarioId), index("consultas_ia_fecha_idx").on(t.creadoEn)]);
+
+/** Feedback del usuario sobre una respuesta del asistente: 1 útil, -1 no útil. */
+export const feedbackIa = pgTable("feedback_ia", {
+  id: serial("id").primaryKey(),
+  consultaId: integer("consulta_id").notNull().references(() => consultasIa.id, { onDelete: "cascade" }),
+  usuarioId: integer("usuario_id").notNull(),
+  valor: smallint("valor").notNull(),
+  comentario: text("comentario"),
+  creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("feedback_ia_consulta_usuario_uq").on(t.consultaId, t.usuarioId)]);
 
 export type Rol = (typeof rolEnum.enumValues)[number];
 export type TipoDescuento = (typeof tipoDescuentoEnum.enumValues)[number];

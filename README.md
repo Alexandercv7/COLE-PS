@@ -34,7 +34,7 @@ Más detalle en [docs/GUIA_LOCAL.md](docs/GUIA_LOCAL.md). Despliegue en [docs/DE
 | `/dashboard` | M05 BI | Recaudación, deuda, morosidad, cumplimiento, series por mes y grado, top de deudores. |
 | `/pagos` | M03 Pagos | Estado de cuenta, cálculo del mayor descuento, registro y conciliación de vouchers, historial. |
 | `/deudas` | M04 Deudas | Cuotas vencidas, antigüedad, tramos, deuda por grado y detalle por estudiante. |
-| `/asistente` | M06 IA | Consultas con cinco herramientas autorizadas; modo local y configuración de proveedores externos con API Key cifrada. Conexiones Gemini y DeepSeek verificadas. |
+| `/asistente` | M06 IA | Consultas con siete herramientas autorizadas; cada respuesta muestra fuente, corte y modo de IA, con feedback 👍/👎 y comentario opcional cuando es 👎. La consulta individual por DNI/código se responde en local; Docente solo su aula. Conexiones Gemini y DeepSeek verificadas. |
 | `/estudiantes` | M01/M02 | Estudiantes, matrícula, checklist, vacantes y estado de cuenta. |
 
 Para ver morosidad con datos de demostración, use la fecha de corte **15/06/2027** en el dashboard o en deudas. La fecha operativa del sistema está simulada al **05/12/2026** para permitir la matrícula regular.

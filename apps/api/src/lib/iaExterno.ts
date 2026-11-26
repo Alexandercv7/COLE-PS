@@ -1,6 +1,6 @@
 import type { Db } from "../db/client";
 import {
-  compararPeriodos, consultarDeudores, consultarMorosidad, consultarRecaudacion,
+  compararPeriodos, consultarDeudores, consultarEstudiantes, consultarMorosidad, consultarRecaudacion,
   generarReporte, type ContextoIA, type HerramientaIA, type ResultadoHerramienta,
 } from "./iaTools";
 
@@ -12,6 +12,20 @@ export interface ConfigExterna {
 }
 
 const TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "consultar_estudiantes",
+      description: "Devuelve alumnos registrados y matriculados, su distribución por grado, nivel y condición, y la matrícula por aula.",
+      parameters: {
+        type: "object",
+        properties: {
+          gradoId: { type: "integer", description: "Filtro opcional por grado." },
+          aulaId: { type: "integer", description: "Filtro opcional por aula." },
+        },
+      },
+    },
+  },
   {
     type: "function",
     function: {
@@ -79,10 +93,12 @@ const TOOLS = [
 
 const SYSTEM = [
   "Eres el asistente del SGP-MPS 2027 de la I.E.P. María del Perpetuo Socorro.",
-  "Respondes en español, de forma breve y profesional.",
-  "Para cualquier cifra debes llamar a una herramienta autorizada; nunca inventes datos.",
-  "No ejecutes SQL libre. Si la pregunta no se puede responder con las herramientas, pide una aclaración.",
+  "Respondes en español, de forma breve, natural y profesional.",
+  "Puedes conversar y responder preguntas generales en lenguaje natural.",
+  "Para cualquier cifra del colegio debes llamar a una herramienta autorizada; nunca inventes datos.",
+  "No ejecutes SQL libre. Si falta un dato, pide una aclaración.",
   "Si una herramienta devuelve un corte, indica la fecha usada.",
+  "No solicites ni reveles nombres ni DNI de alumnos; los datos individuales llegan anonimizados.",
   "Responde en texto plano, sin Markdown, sin asteriscos y sin tablas.",
 ].join(" ");
 
@@ -113,6 +129,13 @@ async function fetchTimeout(url: string, init: RequestInit, ms = 30000): Promise
 
 async function ejecutarHerramienta(db: Db, nombre: string, args: any, ctx: ContextoIA): Promise<ResultadoHerramienta> {
   const fechaCorte = typeof args?.fechaCorte === "string" ? args.fechaCorte : ctx.fechaCorte;
+  if (nombre === "consultar_estudiantes") {
+    return consultarEstudiantes(db, {
+      ...ctx,
+      gradoId: typeof args?.gradoId === "number" ? args.gradoId : ctx.gradoId,
+      aulaId: typeof args?.aulaId === "number" ? args.aulaId : ctx.aulaId,
+    });
+  }
   if (nombre === "consultar_deudores") {
     return consultarDeudores(db, {
       ...ctx, fechaCorte,
@@ -125,10 +148,31 @@ async function ejecutarHerramienta(db: Db, nombre: string, args: any, ctx: Conte
   if (nombre === "comparar_periodos") {
     const a = typeof args?.fechaA === "string" ? args.fechaA : ctx.fechaCorte;
     const b = typeof args?.fechaB === "string" ? args.fechaB : ctx.fechaCorte;
-    return compararPeriodos(db, a, b);
+    return compararPeriodos(db, a, b, ctx);
   }
   if (nombre === "generar_reporte") return generarReporte(db, { ...ctx, fechaCorte });
   throw new Error(`Herramienta no autorizada: ${nombre}`);
+}
+
+/** Quita nombres y DNI antes de enviar resultados de herramientas al proveedor externo. */
+function anonimizarParaExterno(valor: unknown): unknown {
+  const alias = new Map<string, string>();
+  const recorrer = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(recorrer);
+    if (!v || typeof v !== "object") return v;
+    const salida: Record<string, unknown> = {};
+    for (const [clave, dato] of Object.entries(v as Record<string, unknown>)) {
+      if (clave === "dni" || clave === "estudianteDni" || clave === "apoderado") continue;
+      if (clave === "estudiante" && typeof dato === "string") {
+        if (!alias.has(dato)) alias.set(dato, `Estudiante ${alias.size + 1}`);
+        salida[clave] = alias.get(dato);
+      } else {
+        salida[clave] = recorrer(dato);
+      }
+    }
+    return salida;
+  };
+  return recorrer(valor);
 }
 
 export async function responderExterno(
@@ -178,7 +222,7 @@ export async function responderExterno(
         datos.push(resultado.datos);
         messages.push({
           role: "tool", tool_call_id: call.id,
-          content: JSON.stringify(resultado.datos),
+          content: JSON.stringify(anonimizarParaExterno(resultado.datos)),
         });
       }
       continue;

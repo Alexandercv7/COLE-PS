@@ -209,16 +209,18 @@ describe("REQ-08/09/11 pagos y descuentos", () => {
 });
 
 describe("REQ-17 a REQ-22 asistente de IA", () => {
-  it("expone el modo local y las cinco herramientas autorizadas", async () => {
+  it("expone el modo local y las siete herramientas autorizadas", async () => {
     const r = await t.llamar("GET", "/api/ia/estado", admin);
     expect(r.status).toBe(200);
     expect(r.body.modo).toBe("LOCAL");
-    expect(r.body.herramientas).toHaveLength(5);
+    expect(r.body.herramientas).toHaveLength(7);
     expect(r.body.proveedores.find((p: any) => p.id === "LOCAL").disponible).toBe(true);
   });
 
   it("responde deudores, recaudación, morosidad, comparación y reporte", async () => {
     const preguntas = [
+      ["¿Cuántos alumnos hay matriculados?", "consultar_estudiantes"],
+      ["¿Cuántos alumnos hay registrados y matriculados por aula?", "consultar_estudiantes"],
       ["¿Quiénes son los principales deudores al 15/06/2027?", "consultar_deudores"],
       ["¿Cuánto se recaudó al 15/06/2027?", "consultar_recaudacion"],
       ["¿Cuál es la tasa de morosidad al 15/06/2027?", "consultar_morosidad"],
@@ -231,6 +233,11 @@ describe("REQ-17 a REQ-22 asistente de IA", () => {
       expect(r.body.modo).toBe("LOCAL");
       expect(r.body.herramientas).toContain(herramienta);
       expect(r.body.respuesta.length).toBeGreaterThan(20);
+      if (herramienta === "consultar_estudiantes") {
+        expect(r.body.datos.registrados).toBeGreaterThan(0);
+        expect(r.body.datos.matriculados).toBeGreaterThan(0);
+        expect(r.body.datos.porAula.length).toBeGreaterThan(0);
+      }
     }
   });
 
@@ -321,18 +328,29 @@ describe("REQ-17 configuración de proveedores de IA", () => {
     await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
   });
 
-  it("resuelve consultas generales en local sin llamar al proveedor externo", async () => {
+  it("usa el proveedor externo también para consultas generales", async () => {
     const dir = await t.token("10000002", "DIRECCION");
     await t.llamar("PUT", "/api/ia/config", dir, {
       proveedor: "OPENAI", modelo: "gpt-4o-mini", endpoint: "https://api.openai.com/v1",
       apiKey: "sk-test-1234567890", activo: true,
     });
-    const spy = vi.spyOn(globalThis, "fetch");
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(
+      JSON.stringify({ choices: [{ message: { role: "assistant", content: "Hola, soy el asistente y puedo ayudarte." } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ));
     try {
       const r = await t.llamar("POST", "/api/ia/consultar", dir, { pregunta: "hola", fechaCorte: "2027-06-15" });
       expect(r.status).toBe(200);
-      expect(r.body).toMatchObject({ modo: "LOCAL", proveedor: "LOCAL", aviso: null });
-      expect(spy).not.toHaveBeenCalled();
+      expect(r.body).toMatchObject({ modo: "EXTERNO", proveedor: "OPENAI" });
+      expect(r.body.respuesta).toContain("Hola, soy el asistente");
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      const pii = await t.llamar("POST", "/api/ia/consultar", dir, {
+        pregunta: "¿Cuál es la situación del alumno con DNI 75000001?", fechaCorte: "2027-06-15",
+      });
+      expect(pii.status).toBe(200);
+      expect(pii.body).toMatchObject({ modo: "LOCAL", proveedor: "LOCAL", herramienta: "consultar_estudiante" });
+      expect(spy).toHaveBeenCalledTimes(1);
     } finally {
       spy.mockRestore();
       await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
@@ -355,6 +373,14 @@ describe("REQ-17 configuración de proveedores de IA", () => {
       expect(r.body.aviso).toContain("modo local");
       expect(r.body.herramienta).toBe("consultar_morosidad");
       expect(r.body.respuesta).toContain("morosidad");
+      const fb = await t.llamar("POST", "/api/ia/feedback", dir, { consultaId: r.body.id, valor: 1 });
+      expect(fb.status).toBe(200);
+      expect(fb.body).toMatchObject({ ok: true, valor: 1 });
+      const fb2 = await t.llamar("POST", "/api/ia/feedback", dir, {
+        consultaId: r.body.id, valor: -1, comentario: "Falta el detalle por aula",
+      });
+      expect(fb2.status).toBe(200);
+      expect(fb2.body).toMatchObject({ ok: true, valor: -1 });
     } finally {
       spy.mockRestore();
       await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
