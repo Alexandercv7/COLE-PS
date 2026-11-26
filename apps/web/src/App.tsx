@@ -12,6 +12,7 @@ import Dashboard from "./pages/Dashboard";
 import Pagos from "./pages/Pagos";
 import Deudas from "./pages/Deudas";
 import Asistente from "./pages/Asistente";
+import Usuarios from "./pages/Usuarios";
 
 export default function App() {
   const [sesion, setSesion] = useState(leerSesion());
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="/pagos" element={<Pagos usuario={sesion.usuario} />} />
         <Route path="/deudas" element={<Deudas />} />
         <Route path="/asistente" element={<Asistente usuario={sesion.usuario} />} />
+        <Route path="/usuarios" element={<Usuarios usuario={sesion.usuario} />} />
         <Route path="/auditoria" element={<Auditoria />} />
         <Route path="/migracion" element={<Migracion />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

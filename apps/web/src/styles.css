@@ -5,8 +5,8 @@ a { color: var(--claro); }
 button { font: inherit; cursor: pointer; }
 .topbar { background:var(--azul); color:#fff; display:flex; align-items:center; gap:24px; padding:0 24px; height:56px; }
 .marca { display:flex; align-items:center; gap:10px; line-height:1.1; } .marca img { height:38px; width:auto; } .marca div { display:flex; flex-direction:column; } .marca strong{ font-size:18px } .marca small{ font-size:10px; opacity:.8 }
-.topbar nav { display:flex; gap:4px; flex:1; overflow-x:auto; }
-.topbar nav a, .topbar nav .deshabilitado { color:#e3e5f5; text-decoration:none; padding:8px 12px; border-radius:4px; white-space:nowrap; font-size:13px; }
+.topbar nav { display:flex; gap:0; flex:1; overflow-x:auto; }
+.topbar nav a, .topbar nav .deshabilitado { color:#e3e5f5; text-decoration:none; padding:8px 6px; border-radius:4px; white-space:nowrap; font-size:12.5px; }
 .topbar nav a { border-bottom:3px solid transparent; border-radius:4px 4px 0 0; }
 .topbar nav a.activo { background:rgba(255,255,255,.1); color:#fff; font-weight:600; border-bottom-color:var(--dorado); }
 .topbar nav .deshabilitado { opacity:.45; cursor:not-allowed; }
@@ -121,3 +121,11 @@ pre.json { background:#f3f5f9; padding:10px; border-radius:4px; overflow:auto; m
 }
 .usuario > span { max-width:190px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .filtros .check-filtro, .filtros .check-filtro input { min-width:0; }
+
+.login .lado.foto { padding:0; gap:0; overflow:hidden; position:relative; }
+.login .lado.foto img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:35% center; }
+@media (max-width: 800px) { .login .lado.foto { height:200px; } }
+.tabla-usuarios td, .tabla-usuarios th { padding:9px 12px; font-size:13px; }
+.clave-temporal { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:18px; letter-spacing:.08em; background:#fff; border:1px dashed var(--azul); padding:8px 12px; border-radius:6px; display:inline-block; user-select:all; }
+.form-usuario { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; padding:16px; align-items:end; }
+.form-usuario .campo { grid-column:auto; }

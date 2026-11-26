@@ -9,7 +9,8 @@ const MODULOS: { ruta?: string; texto: string; roles?: Rol[]; sprint?: string }[
   { ruta: "/pagos", texto: "Pagos y Descuentos" },
   { ruta: "/deudas", texto: "Deudas y Morosidad" },
   { ruta: "/asistente", texto: "Asistente IA" },
-  { ruta: "/migracion", texto: "Carga histórica", roles: ["PROMOTORIA", "DIRECCION", "SOPORTE"] },
+  { ruta: "/migracion", texto: "Carga", roles: ["PROMOTORIA", "DIRECCION", "SOPORTE"] },
+  { ruta: "/usuarios", texto: "Usuarios", roles: ["PROMOTORIA", "DIRECCION"] },
   { ruta: "/auditoria", texto: "Auditoría", roles: ["PROMOTORIA", "DIRECCION", "SOPORTE"] },
 ];
 
