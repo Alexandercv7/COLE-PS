@@ -13,8 +13,10 @@ catalogo.use("*", requiereSesion, requiereRol(...LECTURA));
 /** REQ-04: niveles, grados y aulas con ocupación; parámetros del año lectivo. */
 catalogo.get("/", async (c) => {
   const db = c.get("db");
-  const niveles = await db.select().from(schema.niveles).orderBy(asc(schema.niveles.id));
-  const grados = await db.select().from(schema.grados).orderBy(asc(schema.grados.nivelId), asc(schema.grados.orden));
+  const gradosAct = await db.select().from(schema.grados).where(eq(schema.grados.activo, true)).orderBy(asc(schema.grados.nivelId), asc(schema.grados.orden));
+  const grados = gradosAct;
+  const orden = (n: string) => (n === "Inicial" ? 0 : n === "Primaria" ? 1 : 2);
+  const niveles = (await db.select().from(schema.niveles)).filter((n) => grados.some((g) => g.nivelId === n.id)).sort((a, b) => orden(a.nombre) - orden(b.nombre));
   const docentes = await db.select().from(schema.docentes).orderBy(asc(schema.docentes.nombres));
   const fecha = fechaSistema(c.env);
   return c.json({

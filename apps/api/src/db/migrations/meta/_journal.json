@@ -43,6 +43,13 @@
       "when": 1794175736000,
       "tag": "0005_cambio_clave_obligatorio",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794262136000,
+      "tag": "0006_estructura_academica",
+      "breakpoints": true
     }
   ]
 }

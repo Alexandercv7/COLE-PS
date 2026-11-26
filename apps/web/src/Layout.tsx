@@ -5,11 +5,12 @@ import type { Rol, Usuario } from "./api";
 const MODULOS: { ruta?: string; texto: string; roles?: Rol[]; sprint?: string }[] = [
   { ruta: "/dashboard", texto: "Dashboard BI" },
   { ruta: "/estudiantes", texto: "Estudiantes y Matrícula" },
-  { ruta: "/aulas", texto: "Vacantes y Aforo" },
-  { ruta: "/pagos", texto: "Pagos y Descuentos" },
-  { ruta: "/deudas", texto: "Deudas y Morosidad" },
+  { ruta: "/aulas", texto: "Vacantes" },
+  { ruta: "/pagos", texto: "Pagos" },
+  { ruta: "/deudas", texto: "Deudas" },
   { ruta: "/asistente", texto: "Asistente IA" },
   { ruta: "/migracion", texto: "Carga", roles: ["PROMOTORIA", "DIRECCION", "SOPORTE"] },
+  { ruta: "/estructura", texto: "Estructura", roles: ["PROMOTORIA", "DIRECCION"] },
   { ruta: "/usuarios", texto: "Usuarios", roles: ["PROMOTORIA", "DIRECCION"] },
   { ruta: "/auditoria", texto: "Auditoría", roles: ["PROMOTORIA", "DIRECCION", "SOPORTE"] },
 ];

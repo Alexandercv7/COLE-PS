@@ -27,35 +27,40 @@ export const USUARIOS_EQUIPO = [
   { dni: "20000004", nombres: "VELÁSQUEZ CHÁVEZ, ROLY GABRIEL", rol: "ADMINISTRACION" as const },
 ];
 
+// Estructura base (REQ-04): Inicial 3, 4 y 5 años y Primaria 1.° a 6.°, una sección A por grado.
+// Las secciones y aulas reales se administran desde el módulo "Estructura académica".
 const ESTRUCTURA = [
-  { nivel: "Primaria", grado: "1.° Primaria", orden: 1, aulas: [["101", "A"], ["102", "B"], ["103", "C"]] },
-  { nivel: "Secundaria", grado: "1.° Secundaria", orden: 1, aulas: [["201", "A"], ["202", "B"]] },
-  { nivel: "Secundaria", grado: "2.° Secundaria", orden: 2, aulas: [["203", "A"]] },
-  { nivel: "Secundaria", grado: "3.° Secundaria", orden: 3, aulas: [["204", "A"]] },
-  { nivel: "Secundaria", grado: "4.° Secundaria", orden: 4, aulas: [["205", "A"]] },
-  { nivel: "Secundaria", grado: "5.° Secundaria", orden: 5, aulas: [["206", "A"]] },
+  { nivel: "Inicial", grado: "Inicial 3 años", orden: 1, aulas: [["101", "A"]] },
+  { nivel: "Inicial", grado: "Inicial 4 años", orden: 2, aulas: [["102", "A"]] },
+  { nivel: "Inicial", grado: "Inicial 5 años", orden: 3, aulas: [["103", "A"]] },
+  { nivel: "Primaria", grado: "1.° Primaria", orden: 1, aulas: [["104", "A"]] },
+  { nivel: "Primaria", grado: "2.° Primaria", orden: 2, aulas: [["105", "A"]] },
+  { nivel: "Primaria", grado: "3.° Primaria", orden: 3, aulas: [["106", "A"]] },
+  { nivel: "Primaria", grado: "4.° Primaria", orden: 4, aulas: [["107", "A"]] },
+  { nivel: "Primaria", grado: "5.° Primaria", orden: 5, aulas: [["108", "A"]] },
+  { nivel: "Primaria", grado: "6.° Primaria", orden: 6, aulas: [["109", "A"]] },
 ];
 
 type PagoDemo = { concepto: "MATRICULA" | "CUOTA" | "PACK_MODULOS"; numero: number; fecha: string };
 const OPERACIONES_DEMO: { dni: string; aula: string; hermanos: number; pagos: PagoDemo[] }[] = [
-  { dni: "70000001", aula: "101", hermanos: 2, pagos: [
+  { dni: "70000001", aula: "104", hermanos: 2, pagos: [
     { concepto: "MATRICULA", numero: 0, fecha: "2026-12-05" },
     { concepto: "CUOTA", numero: 1, fecha: "2027-03-05" },
     { concepto: "CUOTA", numero: 2, fecha: "2027-04-05" },
   ] },
-  { dni: "70000002", aula: "102", hermanos: 1, pagos: [
+  { dni: "70000002", aula: "105", hermanos: 1, pagos: [
     { concepto: "MATRICULA", numero: 0, fecha: "2026-12-05" },
     { concepto: "CUOTA", numero: 1, fecha: "2027-03-05" },
   ] },
-  { dni: "70000003", aula: "103", hermanos: 1, pagos: [] },
-  { dni: "70000004", aula: "201", hermanos: 3, pagos: [
+  { dni: "70000003", aula: "106", hermanos: 1, pagos: [] },
+  { dni: "70000004", aula: "109", hermanos: 3, pagos: [
     { concepto: "MATRICULA", numero: 0, fecha: "2026-12-05" },
     { concepto: "CUOTA", numero: 1, fecha: "2027-03-05" },
     { concepto: "CUOTA", numero: 2, fecha: "2027-04-05" },
     { concepto: "CUOTA", numero: 3, fecha: "2027-05-05" },
   ] },
-  { dni: "70000005", aula: "202", hermanos: 1, pagos: [] },
-  { dni: "70000006", aula: "203", hermanos: 1, pagos: [
+  { dni: "70000005", aula: "109", hermanos: 1, pagos: [] },
+  { dni: "70000006", aula: "108", hermanos: 1, pagos: [
     { concepto: "MATRICULA", numero: 0, fecha: "2026-12-05" },
   ] },
 ];
@@ -73,7 +78,7 @@ export async function sembrar(db: Db, opts: { demo?: boolean } = {}) {
   await db.insert(schema.aniosLectivos).values({ anio: 2027, activo: true }).onConflictDoNothing();
 
   const mapaNivel = new Map<string, number>();
-  for (const n of ["Primaria", "Secundaria"]) {
+  for (const n of ["Inicial", "Primaria"]) {
     await db.insert(schema.niveles).values({ nombre: n }).onConflictDoNothing();
     const [r] = await db.select().from(schema.niveles).where(eq(schema.niveles.nombre, n));
     mapaNivel.set(n, r!.id);
@@ -88,7 +93,7 @@ export async function sembrar(db: Db, opts: { demo?: boolean } = {}) {
 
   await db.insert(schema.docentes).values({ dni: "10000004", nombres: "DOCENTE TUTOR (DEMO)" }).onConflictDoNothing();
   const [doc] = await db.select().from(schema.docentes).where(eq(schema.docentes.dni, "10000004"));
-  await db.update(schema.aulas).set({ docenteTutorId: doc!.id }).where(eq(schema.aulas.codigo, "101"));
+  await db.update(schema.aulas).set({ docenteTutorId: doc!.id }).where(eq(schema.aulas.codigo, "104"));
 
   const hash = await hashPassword(PASSWORD_DEMO);
   for (const u of USUARIOS_DEMO) {

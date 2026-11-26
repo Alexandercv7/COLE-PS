@@ -69,6 +69,7 @@ matriculas.post("/", requiereRol(...GESTION), zValidator("json", z.object({
   if (!e || !e.activo) return c.json({ error: "Estudiante no encontrado." }, 404);
   const [aula] = await db.select().from(schema.aulas).where(eq(schema.aulas.id, d.aulaId)).limit(1);
   if (!aula) return c.json({ error: "Aula no encontrada." }, 404);
+  if (!aula.activo) return c.json({ error: "El aula está desactivada y no admite matrículas nuevas." }, 409);
   const [vig] = await db.select({ id: schema.matriculas.id }).from(schema.matriculas).where(and(
     eq(schema.matriculas.estudianteId, d.estudianteId), eq(schema.matriculas.anio, ANIO_LECTIVO), ne(schema.matriculas.estado, "ANULADA"))).limit(1);
   if (vig) return c.json({ error: "El estudiante ya tiene una matrícula vigente para 2027.", matriculaId: vig.id }, 409);

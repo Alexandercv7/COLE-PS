@@ -89,6 +89,7 @@ export const grados = pgTable("grados", {
   nivelId: integer("nivel_id").notNull().references(() => niveles.id),
   nombre: text("nombre").notNull(),
   orden: integer("orden").notNull(),
+  activo: boolean("activo").notNull().default(true),
 }, (t) => [uniqueIndex("grados_nivel_nombre_uq").on(t.nivelId, t.nombre)]);
 
 export const aulas = pgTable("aulas", {
@@ -99,6 +100,7 @@ export const aulas = pgTable("aulas", {
   aforo: integer("aforo").notNull().default(20),
   reservaLey32289: integer("reserva_ley_32289").notNull().default(2),
   docenteTutorId: integer("docente_tutor_id").references(() => docentes.id),
+  activo: boolean("activo").notNull().default(true),
 }, (t) => [uniqueIndex("aulas_codigo_uq").on(t.codigo), uniqueIndex("aulas_grado_seccion_uq").on(t.gradoId, t.seccion)]);
 
 /** Lotes de migración histórica: conservan la procedencia (RN-10). */

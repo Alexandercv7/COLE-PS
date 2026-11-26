@@ -14,6 +14,7 @@ import { pagos } from "./routes/pagos";
 import { deudas } from "./routes/deudas";
 import { bi } from "./routes/bi";
 import { usuariosRoutes } from "./routes/usuarios";
+import { estructuraRoutes } from "./routes/estructura";
 import { ia } from "./routes/ia";
 
 /**
@@ -49,6 +50,7 @@ export function crearApp(obtenerConexion: (env: Env) => Promise<Conexion>, opts:
   app.route("/api/bi", bi);
   app.route("/api/ia", ia);
   app.route("/api/usuarios", usuariosRoutes);
+app.route("/api/estructura", estructuraRoutes);
 
   app.notFound((c) => c.json({ error: "Ruta no encontrada." }, 404));
   app.onError((err, c) => {

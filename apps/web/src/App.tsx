@@ -13,6 +13,7 @@ import Pagos from "./pages/Pagos";
 import Deudas from "./pages/Deudas";
 import Asistente from "./pages/Asistente";
 import Usuarios from "./pages/Usuarios";
+import Estructura from "./pages/Estructura";
 import CambiarClave from "./pages/CambiarClave";
 
 export default function App() {
@@ -38,6 +39,7 @@ export default function App() {
         <Route path="/pagos" element={<Pagos usuario={sesion.usuario} />} />
         <Route path="/deudas" element={<Deudas />} />
         <Route path="/asistente" element={<Asistente usuario={sesion.usuario} />} />
+        <Route path="/estructura" element={<Estructura />} />
         <Route path="/usuarios" element={<Usuarios usuario={sesion.usuario} />} />
         <Route path="/auditoria" element={<Auditoria />} />
         <Route path="/migracion" element={<Migracion />} />
