@@ -18,6 +18,15 @@ export const USUARIOS_DEMO = [
   { dni: "10000005", nombres: "SOPORTE (DEMO)", rol: "SOPORTE" as const },
 ];
 
+// Perfiles adicionales del equipo Grupo 4 (uno por integrante, uno por rol).
+// DNI provisional 2000000X: reemplazar por el DNI real al crear el usuario definitivo.
+export const USUARIOS_EQUIPO = [
+  { dni: "20000001", nombres: "CONTRERAS VERGARA, RONALDO", rol: "PROMOTORIA" as const },
+  { dni: "20000002", nombres: "PERALTA GARCÍA, HUGO ALEXANDER", rol: "SOPORTE" as const },
+  { dni: "20000003", nombres: "SOTO GÓMEZ, WILLY", rol: "DOCENTE" as const },
+  { dni: "20000004", nombres: "VELÁSQUEZ CHÁVEZ, ROLY GABRIEL", rol: "ADMINISTRACION" as const },
+];
+
 const ESTRUCTURA = [
   { nivel: "Primaria", grado: "1.° Primaria", orden: 1, aulas: [["101", "A"], ["102", "B"], ["103", "C"]] },
   { nivel: "Secundaria", grado: "1.° Secundaria", orden: 1, aulas: [["201", "A"], ["202", "B"]] },
@@ -86,6 +95,16 @@ export async function sembrar(db: Db, opts: { demo?: boolean } = {}) {
     await db.insert(schema.usuarios).values({
       ...u, passwordHash: hash, docenteId: u.rol === "DOCENTE" ? doc!.id : null,
     }).onConflictDoNothing();
+  }
+
+  for (const u of USUARIOS_EQUIPO) {
+    let docenteId: number | null = null;
+    if (u.rol === "DOCENTE") {
+      await db.insert(schema.docentes).values({ dni: u.dni, nombres: u.nombres }).onConflictDoNothing();
+      const [d] = await db.select().from(schema.docentes).where(eq(schema.docentes.dni, u.dni));
+      docenteId = d!.id;
+    }
+    await db.insert(schema.usuarios).values({ ...u, passwordHash: hash, docenteId }).onConflictDoNothing();
   }
 
   if (opts.demo) {
