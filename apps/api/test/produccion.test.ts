@@ -3,7 +3,7 @@ import { crearApp } from "../src/app";
 import { schema } from "../src/db/client";
 import { conectarNode, migrar } from "../src/db/node-client";
 import { CARPETA_MIGRACIONES } from "../src/db/ruta";
-import { sembrarProduccion, USUARIOS_EQUIPO } from "../src/db/seed";
+import { sembrarProduccion, USUARIOS_PRODUCCION } from "../src/db/seed";
 import { passwordValida } from "../src/lib/security";
 
 describe("carga inicial de producción (aplicación en cero)", () => {
@@ -12,14 +12,14 @@ describe("carga inicial de producción (aplicación en cero)", () => {
     await migrar(conexion, CARPETA_MIGRACIONES);
     const primera = await sembrarProduccion(conexion.db);
 
-    expect(primera).toHaveLength(USUARIOS_EQUIPO.length);
+    expect(primera).toHaveLength(USUARIOS_PRODUCCION.length);
     const claves = primera.map((u) => u.clave!);
     expect(new Set(claves).size).toBe(claves.length); // todas distintas
     claves.forEach((k) => expect(passwordValida(k)).toBe(true));
     expect(claves).not.toContain("Demo2027!");
 
     const usuarios = await conexion.db.select().from(schema.usuarios);
-    expect(usuarios.map((u) => u.dni).sort()).toEqual(USUARIOS_EQUIPO.map((u) => u.dni).sort());
+    expect(usuarios.map((u) => u.dni).sort()).toEqual(USUARIOS_PRODUCCION.map((u) => u.dni).sort());
     expect(usuarios.every((u) => u.debeCambiarClave)).toBe(true);
     expect(await conexion.db.select().from(schema.estudiantes)).toHaveLength(0);
     expect(await conexion.db.select().from(schema.matriculas)).toHaveLength(0);
@@ -38,6 +38,6 @@ describe("carga inicial de producción (aplicación en cero)", () => {
     // Idempotente: una segunda ejecución no cambia claves ni duplica usuarios.
     const segunda = await sembrarProduccion(conexion.db);
     expect(segunda.every((x) => x.clave === null)).toBe(true);
-    expect(await conexion.db.select().from(schema.usuarios)).toHaveLength(USUARIOS_EQUIPO.length);
+    expect(await conexion.db.select().from(schema.usuarios)).toHaveLength(USUARIOS_PRODUCCION.length);
   });
 });

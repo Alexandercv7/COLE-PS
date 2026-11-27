@@ -27,6 +27,12 @@ export const USUARIOS_EQUIPO = [
   { dni: "20000004", nombres: "VELÁSQUEZ CHÁVEZ, ROLY GABRIEL", rol: "ADMINISTRACION" as const },
 ];
 
+// Usuarios propios de la Institución para producción. DNI provisional 3000000X: reemplazar por el real.
+export const USUARIOS_INSTITUCION = [
+  { dni: "30000001", nombres: "VALDIVIEZO VELA DE VALDERRAMA, GRACIELA AURISTELA", rol: "PROMOTORIA" as const },
+];
+export const USUARIOS_PRODUCCION = [...USUARIOS_EQUIPO, ...USUARIOS_INSTITUCION];
+
 // Estructura base (REQ-04): Inicial 3, 4 y 5 años y Primaria 1.° a 6.°, una sección A por grado.
 // Las secciones y aulas reales se administran desde el módulo "Estructura académica".
 const ESTRUCTURA = [
@@ -195,14 +201,14 @@ export async function sembrar(db: Db, opts: { demo?: boolean } = {}) {
 
 /**
  * Datos iniciales para PRODUCCIÓN: la aplicación queda en cero.
- * Crea solo la estructura académica base y los usuarios del equipo, cada uno con una clave temporal
+ * Crea solo la estructura académica base, los usuarios del equipo y la promotora, cada uno con una clave temporal
  * aleatoria (se muestra una sola vez) que deben cambiar en su primer ingreso.
  * No crea usuarios, docentes ni estudiantes de demostración. Idempotente: no toca usuarios existentes.
  */
 export async function sembrarProduccion(db: Db): Promise<{ dni: string; nombres: string; rol: string; clave: string | null }[]> {
   await sembrarEstructura(db);
   const salida: { dni: string; nombres: string; rol: string; clave: string | null }[] = [];
-  for (const u of USUARIOS_EQUIPO) {
+  for (const u of USUARIOS_PRODUCCION) {
     const [existe] = await db.select().from(schema.usuarios).where(eq(schema.usuarios.dni, u.dni));
     if (existe) { salida.push({ ...u, clave: null }); continue; }
     let docenteId: number | null = null;

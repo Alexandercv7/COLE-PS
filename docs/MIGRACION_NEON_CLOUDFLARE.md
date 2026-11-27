@@ -51,6 +51,23 @@ select count(*) from estudiantes;             -- 0
 select codigo from aulas order by codigo;     -- 101 a 109
 ```
 
+## Alternativa: cargar la base desde la consola de Neon (sin terminal)
+
+Sirve en lugar de los pasos 3, 4 y 5. En su computadora, dentro de `apps/api`:
+
+```powershell
+npm run db:sql-neon
+```
+
+Genera la carpeta `neon-sql/` con dos archivos y muestra **una sola vez** las claves temporales de cada usuario (la carpeta no se sube a GitHub):
+
+1. `1_estructura.sql`: tablas, tipos, triggers y el registro de migraciones.
+2. `2_datos_iniciales.sql`: año lectivo, niveles, grados, aulas 101–109 y los usuarios (incluida la promotora).
+
+En Neon: **SQL Editor** → abra `1_estructura.sql`, copie todo, péguelo y pulse **Run**. Repita con `2_datos_iniciales.sql`. Al final debe ver la lista de 5 usuarios. Ejecute cada archivo una sola vez; si necesita repetir, cree una base nueva.
+
+Cada usuario cambia su clave temporal al primer ingreso. Los DNI `2000000X` y `30000001` son provisionales hasta contar con los reales.
+
 ## Paso 6. Entrar a Cloudflare
 ```powershell
 npx wrangler login
