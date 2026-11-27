@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { api, type Usuario } from "../api";
+import ResultadoIA, { NOMBRE_HERRAMIENTA } from "../components/ResultadoIA";
+import PreguntasRapidas from "../components/PreguntasRapidas";
 
 interface Mensaje {
   rol: "user" | "assistant";
@@ -32,7 +34,7 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
   const [config, setConfig] = useState<any>(null);
   const [historial, setHistorial] = useState<any[]>([]);
   const [mensajes, setMensajes] = useState<Mensaje[]>([
-    { rol: "assistant", texto: "Hola. Soy el asistente del SGP-MPS 2027. Puedo consultar alumnos, deudores, recaudación, morosidad, comparar periodos o generar un reporte. Para un alumno específico, indícame su DNI o código exacto. ¿Qué necesitas?" },
+    { rol: "assistant", texto: "Hola, soy el asistente del SGP-MPS 2027. Pregúnteme por alumnos, deudas, recaudación o morosidad; para un alumno en particular, escriba su DNI o código exacto. Si no indica una fecha, uso la fecha del sistema." },
   ]);
   const [pregunta, setPregunta] = useState("");
   const [cargando, setCargando] = useState(false);
@@ -171,86 +173,67 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
   return (<>
     <div className="cabecera">
       <div><h1>Asistente IA</h1><div className="miga">Inicio &gt; Asistente IA &gt; Consultas en lenguaje natural</div></div>
-      <div className="acciones">
-        <span
-          className={`chip ${estado?.iaExterna ? "verde" : ""}`}
-          title={estado?.iaExterna ? "Todas las consultas usan el proveedor externo. Si falla, el asistente responde en modo local." : "El asistente responde localmente con las herramientas autorizadas."}
-        >
-          {estado?.iaExterna ? `${estado.proveedor} activo` : "Modo local · sin IA externa"}
-        </span>
-      </div>
     </div>
     <div className="contenido">
       <div className="rejilla">
-        <div className="tarjeta"><h2>CONSULTA</h2><div className="cuerpo">
-          <div className="aviso info" style={{ marginTop: 0 }}>
-            {estado?.mensaje ?? "Modo local activo: responde con herramientas autorizadas y no requiere API key."}
-          </div>
-          <div className="chat">
+        <section className="ia-chat" aria-label="Conversación con el asistente">
+          <header className="ia-cabecera">
+            <img src="/img/insignia.png" alt="" />
+            <div><h2>Asistente del SGP-MPS</h2><p>Responde con datos del sistema; no ejecuta SQL libre.</p></div>
+            <span className={`chip ${estado?.iaExterna ? "verde" : ""}`}
+              title={estado?.iaExterna ? "Todas las consultas usan el proveedor externo. Si falla, responde en modo local." : "Responde localmente con las herramientas autorizadas."}>
+              {estado?.iaExterna ? `${estado.proveedor} activo` : "Modo local"}
+            </span>
+          </header>
+          <div className="ia-mensajes" role="log" aria-live="polite">
             {mensajes.map((m, i) => (
-              <div key={i} className={`msg ${m.rol}`}>
-                <div>{m.texto}</div>
-                {!!m.herramientas?.length && <div className="fuente">
-                  <span>Fuente: {m.herramientas.join(", ")}</span>
-                  <span>Corte: {m.fechaCorte ? m.fechaCorte.split("-").reverse().join("/") : "—"}</span>
-                  <span>{m.modo === "EXTERNO" ? `IA externa ${m.proveedor}` : "Modo local"}</span>
-                  {m.fuente?.filtros?.gradoId && <span>Grado: {m.fuente.filtros.gradoId}</span>}
-                  {m.fuente?.filtros?.aulaId && <span>Aula: {m.fuente.filtros.aulaId}</span>}
-                  {!!m.fuente?.filtros?.aulasPermitidas?.length && <span>Alcance: aula asignada</span>}
-                </div>}
-                {m.aviso && <div className="meta" style={{ color: "var(--naranja)" }}>{m.aviso}</div>}
-                {m.datos && <details className="meta"><summary>Ver datos de la consulta</summary><pre className="json">{JSON.stringify(m.datos, null, 2)}</pre></details>}
-                {m.rol === "assistant" && m.id && <div className="feedback">
-                  <span>¿Fue útil?</span>
-                  <button className={m.feedback === 1 ? "activo" : ""} onClick={() => enviarFeedback(i, m.id!, 1)} aria-label="Respuesta útil">👍</button>
-                  <button className={m.feedback === -1 ? "activo" : ""} onClick={() => setFeedbackAbierto(feedbackAbierto === i ? null : i)} aria-label="Respuesta no útil">👎</button>
-                  {m.feedbackEnviado && <span className="gracias">Gracias por tu feedback</span>}
-                  {feedbackAbierto === i && <div className="feedback-comentario">
-                    <textarea
-                      rows={2}
-                      maxLength={300}
-                      value={comentarioFeedback[i] ?? m.feedbackComentario ?? ""}
-                      onChange={(e) => setComentarioFeedback((c) => ({ ...c, [i]: e.target.value }))}
-                      placeholder="¿Qué faltó o qué estuvo mal? (opcional)"
-                    />
-                    <div className="acciones">
-                      <button className="btn primario" onClick={() => {
-                        void enviarFeedback(i, m.id!, -1, comentarioFeedback[i] ?? m.feedbackComentario);
-                        setFeedbackAbierto(null);
-                      }}>Enviar comentario</button>
-                      <button className="btn" onClick={() => {
-                        void enviarFeedback(i, m.id!, -1);
-                        setFeedbackAbierto(null);
-                      }}>Omitir</button>
-                    </div>
+              <div key={i} className={`ia-fila ${m.rol}`}>
+                {m.rol === "assistant" && <img className="ia-avatar" src="/img/insignia.png" alt="" />}
+                <div className="ia-burbuja">
+                  <div className="ia-texto">{m.texto}</div>
+                  {m.datos && <div className="ia-datos"><ResultadoIA herramienta={m.herramientas?.[0]} datos={m.datos} /></div>}
+                  {!!m.herramientas?.length && <div className="ia-fuente">
+                    <span title={m.herramientas.join(", ")}>{m.herramientas.map((h) => NOMBRE_HERRAMIENTA[h] ?? h).join(" + ")}</span>
+                    <span>Corte {m.fechaCorte ? m.fechaCorte.split("-").reverse().join("/") : "—"}</span>
+                    <span>{m.modo === "EXTERNO" ? `IA externa · ${m.proveedor}` : "Modo local"}</span>
+                    {m.fuente?.filtros?.gradoId && <span>Grado {m.fuente.filtros.gradoId}</span>}
+                    {m.fuente?.filtros?.aulaId && <span>Aula {m.fuente.filtros.aulaId}</span>}
+                    {!!m.fuente?.filtros?.aulasPermitidas?.length && <span>Solo su aula</span>}
                   </div>}
-                </div>}
+                  {m.aviso && <div className="ia-aviso">{m.aviso}</div>}
+                  {m.datos && <details className="ia-tecnico"><summary>Datos técnicos</summary><pre className="json">{JSON.stringify(m.datos, null, 2)}</pre></details>}
+                  {m.rol === "assistant" && m.id && <div className="feedback">
+                    <span>¿Fue útil?</span>
+                    <button className={m.feedback === 1 ? "activo" : ""} onClick={() => enviarFeedback(i, m.id!, 1)} aria-label="Respuesta útil">👍</button>
+                    <button className={m.feedback === -1 ? "activo" : ""} onClick={() => setFeedbackAbierto(feedbackAbierto === i ? null : i)} aria-label="Respuesta no útil">👎</button>
+                    {m.feedbackEnviado && <span className="gracias">Gracias por su comentario</span>}
+                    {feedbackAbierto === i && <div className="feedback-comentario">
+                      <textarea rows={2} maxLength={300} value={comentarioFeedback[i] ?? m.feedbackComentario ?? ""}
+                        onChange={(e) => setComentarioFeedback((c) => ({ ...c, [i]: e.target.value }))} placeholder="¿Qué faltó o qué estuvo mal? (opcional)" />
+                      <div className="acciones">
+                        <button className="btn primario" onClick={() => { void enviarFeedback(i, m.id!, -1, comentarioFeedback[i] ?? m.feedbackComentario); setFeedbackAbierto(null); }}>Enviar comentario</button>
+                        <button className="btn" onClick={() => { void enviarFeedback(i, m.id!, -1); setFeedbackAbierto(null); }}>Omitir</button>
+                      </div>
+                    </div>}
+                  </div>}
+                </div>
               </div>
             ))}
-            {cargando && <div className="msg assistant">Consultando las herramientas autorizadas…</div>}
+            {cargando && <div className="ia-fila assistant"><img className="ia-avatar" src="/img/insignia.png" alt="" /><div className="ia-burbuja ia-escribiendo" aria-label="Consultando el sistema"><i /><i /><i /></div></div>}
             <div ref={fin} />
           </div>
-          {error && <div className="aviso error">{error}</div>}
-          <div className="chat-input">
-            <input value={pregunta} onChange={(e) => setPregunta(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") enviar(); }} placeholder="Escribe una pregunta sobre recaudación, deudas o morosidad" />
-            <button className="btn primario" disabled={cargando || !pregunta.trim()} onClick={() => enviar()}>Enviar</button>
-          </div>
-          <div className="sugerencias">
-            {(estado?.ejemplos ?? []).map((e: string) => <button key={e} onClick={() => enviar(e)}>{e}</button>)}
-          </div>
-        </div></div>
+          {error && <div className="aviso error" role="alert" style={{ margin: "0 16px 8px" }}>{error}</div>}
+          <PreguntasRapidas fechaSistema={estado?.fechaSistema} deshabilitado={cargando} onPreguntar={(t) => enviar(t)} />
+          <form className="ia-composer" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
+            <input value={pregunta} onChange={(e) => setPregunta(e.target.value)} maxLength={500} aria-label="Escriba su pregunta"
+              placeholder="Escriba su pregunta, por ejemplo: deudores de Inicial al 15/09/2027" />
+            <button className="ia-enviar" disabled={cargando || !pregunta.trim()} aria-label="Enviar pregunta">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5l2.2 7.3L14 12l-8.8 1.2z" fill="currentColor" /></svg>
+            </button>
+          </form>
+        </section>
 
         <div>
-          <div className="tarjeta"><h2>PROVEEDORES</h2><div className="cuerpo">
-            {(estado?.proveedores ?? []).map((p: any) => <div key={p.id} style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", fontSize: 12 }}>
-              <span>{p.nombre}</span>
-              <span className={`chip ${p.configurado ? "verde" : p.disponible ? "" : "naranja"}`}>
-                {p.configurado ? "Configurado" : p.disponible ? "Disponible" : "Pendiente"}
-              </span>
-            </div>)}
-            <div className="pie" style={{ marginTop: 8 }}>Los proveedores externos requieren API Key. Dirección o Promotoría la registran en «Configurar IA»; se guarda cifrada.</div>
-          </div></div>
-
           <div className="tarjeta" id="configurar-ia"><h2>CONFIGURAR IA</h2><div className="cuerpo">
             {esGestor ? <>
               <div className="campos">
@@ -282,10 +265,10 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
           </div></div>
 
           <div className="tarjeta"><h2>HISTORIAL RECIENTE</h2><div className="cuerpo">
-            {historial.slice(0, 6).map((h) => <div key={h.id} style={{ padding: "7px 0", borderTop: "1px solid #e6ebf3" }}>
-              <div style={{ fontSize: 12, fontWeight: 600 }}>{h.pregunta}</div>
-              <div className="pie" style={{ marginTop: 2 }}>{(h.herramientas ?? []).join(", ") || "Sin herramienta"} · {h.modo}</div>
-            </div>)}
+            {historial.slice(0, 6).map((h) => <button key={h.id} className="ia-historial" disabled={cargando} onClick={() => enviar(h.pregunta)} title="Volver a preguntar">
+              <b>{h.pregunta}</b>
+              <small>{(h.herramientas ?? []).map((x: string) => NOMBRE_HERRAMIENTA[x] ?? x).join(", ") || "Sin herramienta"} · {h.modo === "EXTERNO" ? "IA externa" : "Modo local"}</small>
+            </button>)}
             {!historial.length && <div className="pie">Sin consultas registradas.</div>}
           </div></div>
         </div>
