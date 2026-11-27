@@ -163,7 +163,6 @@ pre.json { background:#f3f5f9; padding:10px; border-radius:4px; overflow:auto; m
 .total-deuda { display:flex; justify-content:space-between; padding:12px 16px; border-top:2px solid var(--dorado); font-weight:700; color:var(--azul); }
 .total-deuda.alerta span:last-child { color:#b3171c; }
 .filtros .check-filtro { display:flex; align-items:center; gap:8px; min-width:0; font-size:13px; } .filtros .check-filtro input { width:auto; }
-}
 .usuario > span { max-width:190px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .filtros .check-filtro, .filtros .check-filtro input { min-width:0; }
 
