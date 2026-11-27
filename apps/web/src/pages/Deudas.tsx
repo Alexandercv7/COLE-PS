@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-
-const money = (v: unknown) => `S/ ${Number(v ?? 0).toFixed(2)}`;
-const fecha = (v: string) => (v ? v.split("-").reverse().join("/") : "-");
+import { Kpi, Vacio, money, fecha, pct, ordenGrado, nombreConceptoDeuda } from "../components/ui";
 
 export default function Deudas() {
   const [d, setD] = useState<any>(null);
@@ -31,59 +29,72 @@ export default function Deudas() {
   }, [fechaCorte, gradoId, aulaId, tramo]);
 
   const aulas = (catalogo?.aulas ?? []).filter((a: any) => !gradoId || String(a.gradoId) === gradoId);
-  const maxTramo = Math.max(1, ...(d?.resumen?.porTramo ?? []).map((x: any) => x.monto));
+  const tramos: any[] = d?.resumen?.porTramo ?? [];
+  const totalTramos = tramos.reduce((a, t) => a + Number(t.monto), 0);
+  const COLOR: Record<string, string> = { "1-30": "var(--klein)", "31-60": "var(--dorado)", "61+": "var(--rojo)" };
+  const gradosDeuda = [...(d?.resumen?.porGrado ?? [])].sort((a: any, b: any) => ordenGrado(a.grado) - ordenGrado(b.grado));
+  const maxGrado = Math.max(1, ...gradosDeuda.map((g: any) => Number(g.monto)));
+  const hayDeuda = Number(d?.resumen?.totalVencido ?? 0) > 0;
 
   return (<>
     <div className="cabecera">
       <div><h1>Deudas y Morosidad</h1><div className="miga">Inicio &gt; Deudas y Morosidad &gt; Cuotas vencidas y antigüedad</div></div>
     </div>
     <div className="contenido">
-      <div className="filtros">
-        <input type="date" value={fechaCorte} onChange={(e) => setFechaCorte(e.target.value)} aria-label="Fecha de corte" />
-        <select value={gradoId} onChange={(e) => { setGradoId(e.target.value); setAulaId(""); }} aria-label="Grado">
+      <div className="barra-filtros">
+        <label className="f">Fecha de corte<input type="date" value={fechaCorte} onChange={(e) => setFechaCorte(e.target.value)} /></label>
+        <label className="f">Grado<select value={gradoId} onChange={(e) => { setGradoId(e.target.value); setAulaId(""); }}>
           <option value="">Todos los grados</option>
           {(catalogo?.grados ?? []).map((g: any) => <option key={g.id} value={g.id}>{g.nombre}</option>)}
-        </select>
-        <select value={aulaId} onChange={(e) => setAulaId(e.target.value)} aria-label="Aula">
+        </select></label>
+        <label className="f">Aula<select value={aulaId} onChange={(e) => setAulaId(e.target.value)}>
           <option value="">Todas las aulas</option>
           {aulas.map((a: any) => <option key={a.id} value={a.id}>{a.codigo} — {a.grado}</option>)}
-        </select>
-        <select value={tramo} onChange={(e) => setTramo(e.target.value)} aria-label="Tramo">
+        </select></label>
+        <label className="f">Antigüedad<select value={tramo} onChange={(e) => setTramo(e.target.value)}>
           <option value="">Todos los tramos</option><option value="1-30">1 a 30 días</option><option value="31-60">31 a 60 días</option><option value="61+">61 días o más</option>
-        </select>
+        </select></label>
       </div>
       {error && <div className="aviso error">{error}</div>}
       {d && (<>
-        <div className="resumen">
-          <div><b>{money(d.resumen.totalVencido)}</b><span>Deuda vencida al {fecha(d.fechaCorte)}</span></div>
-          <div><b>{d.resumen.cuotasVencidas}</b><span>Cuotas vencidas</span></div>
-          <div><b>{d.resumen.estudiantes}</b><span>Estudiantes con deuda</span></div>
-          <div><b>{d.resumen.promedioDias} días</b><span>Antigüedad promedio</span></div>
+        <div className="kpis con-hero">
+          <Kpi hero etiqueta="Deuda vencida" valor={money(d.resumen.totalVencido)} nota={hayDeuda ? `al ${fecha(d.fechaCorte)}` : `Sin atrasos al ${fecha(d.fechaCorte)}`} />
+          <Kpi etiqueta="Cuotas vencidas" valor={d.resumen.cuotasVencidas} />
+          <Kpi etiqueta="Estudiantes con deuda" valor={d.resumen.estudiantes} />
+          <Kpi etiqueta="Antigüedad promedio" valor={`${d.resumen.promedioDias} días`} tono={d.resumen.promedioDias > 60 ? "alerta" : undefined} />
         </div>
 
-        <div className="rejilla">
-          <div className="tarjeta"><h2>Antigüedad de la deuda</h2><div className="cuerpo">
-            {(d.resumen.porTramo ?? []).map((t: any) => <div key={t.tramo} style={{ marginBottom: 12 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><b>{t.tramo} días</b><span>{money(t.monto)} · {t.cantidad} cuota(s)</span></div>
-              <div className={`barra ${t.tramo === "61+" ? "lleno" : t.tramo === "31-60" ? "casi" : ""}`}><div style={{ width: `${Math.max(2, (t.monto / maxTramo) * 100)}%` }} /></div>
-            </div>)}
-          </div></div>
-          <div className="tarjeta"><h2>Deuda por grado</h2><table>
-            <thead><tr><th>Grado</th><th>Cuotas</th><th>Monto</th></tr></thead>
-            <tbody>{(d.resumen.porGrado ?? []).map((g: any) => <tr key={g.grado}><td>{g.grado}</td><td>{g.cantidad}</td><td><b>{money(g.monto)}</b></td></tr>)}
-              {!(d.resumen.porGrado ?? []).length && <tr><td colSpan={3} style={{ textAlign: "center", color: "var(--suave)" }}>Sin deuda en el filtro.</td></tr>}</tbody></table>
+        {!hayDeuda && !d.filas.length ? (
+          <section className="panel"><Vacio titulo="Todo al día" texto={`No hay cuotas vencidas al ${fecha(d.fechaCorte)} con los filtros elegidos. Cambie la fecha de corte para ver otro momento.`} /></section>
+        ) : (<>
+          <div className="paneles">
+            <section className="panel"><header><h2>Antigüedad de la deuda</h2><small>{money(totalTramos)} en total</small></header><div className="cuerpo">
+              <div className="segmentos" role="img" aria-label="Distribución por antigüedad">
+                {tramos.filter((t) => t.monto > 0).map((t) => <i key={t.tramo} style={{ width: `${(t.monto / totalTramos) * 100}%`, background: COLOR[t.tramo] }} />)}
+              </div>
+              <div className="tramos">{tramos.map((t) => <div className="tramo" key={t.tramo}><i style={{ background: COLOR[t.tramo] }} /><span>{t.tramo} días <small>· {t.cantidad} cuota(s)</small></span><small>{pct(Number(t.monto), totalTramos)} %</small><b>{money(t.monto)}</b></div>)}</div>
+            </div></section>
+            <section className="panel"><header><h2>Deuda por grado</h2><small>{gradosDeuda.length} grado(s)</small></header>
+              {gradosDeuda.length ? <table>
+                <thead><tr><th>Grado</th><th className="num">Cuotas</th><th className="num">Monto</th></tr></thead>
+                <tbody>{gradosDeuda.map((g: any) => <tr key={g.grado}><td>{g.grado}</td><td className="num">{g.cantidad}</td>
+                  <td className="num"><div className="mini-monto"><div className="mini"><i style={{ width: `${(g.monto / maxGrado) * 100}%` }} /></div><b>{money(g.monto)}</b></div></td></tr>)}</tbody></table>
+                : <Vacio titulo="Sin deuda en el filtro" />}
+            </section>
           </div>
-        </div>
 
-        <div className="tarjeta"><h2>Detalle de cuotas vencidas</h2><table>
-          <thead><tr><th>Estudiante</th><th>Grado / Aula</th><th>Concepto</th><th>Vencimiento</th><th>Días</th><th>Saldo</th><th>Tramo</th></tr></thead>
-          <tbody>{d.filas.map((f: any) => <tr key={f.cuotaId}>
-            <td><b>{f.estudiante}</b></td><td>{f.grado} / {f.aula}</td>
-            <td>{f.concepto === "CUOTA" ? `Cuota ${String(f.numero).padStart(2, "0")}` : f.concepto}</td>
-            <td>{fecha(f.vencimiento)}</td><td>{f.diasAtraso}</td><td><b>{money(f.saldo)}</b></td>
-            <td><span className={`chip ${f.tramo === "61+" ? "rojo" : f.tramo === "31-60" ? "naranja" : ""}`}>{f.tramo}</span></td>
-          </tr>)}
-            {!d.filas.length && <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--suave)" }}>No hay cuotas vencidas con los filtros seleccionados.</td></tr>}</tbody></table></div>
+          <section className="panel"><header><h2>Detalle de cuotas vencidas</h2><small>{d.filas.length} cuota(s)</small></header>
+            {d.filas.length ? <table>
+              <thead><tr><th>Estudiante</th><th>Grado / Aula</th><th>Concepto</th><th>Vencimiento</th><th className="num">Días</th><th className="num">Saldo</th><th>Tramo</th></tr></thead>
+              <tbody>{d.filas.map((f: any) => <tr key={f.cuotaId}>
+                <td><b>{f.estudiante}</b></td><td>{f.grado} / {f.aula}</td>
+                <td>{nombreConceptoDeuda(f.concepto, f.numero)}</td>
+                <td>{fecha(f.vencimiento)}</td><td className="num">{f.diasAtraso}</td><td className="num"><b>{money(f.saldo)}</b></td>
+                <td><span className={`chip ${f.tramo === "61+" ? "rojo" : f.tramo === "31-60" ? "naranja" : ""}`}>{f.tramo} días</span></td>
+              </tr>)}</tbody></table>
+              : <Vacio bien={false} titulo="Sin cuotas vencidas con estos filtros" />}
+          </section>
+        </>)}
       </>)}
     </div>
   </>);
