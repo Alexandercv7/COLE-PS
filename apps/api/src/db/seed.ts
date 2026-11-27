@@ -5,7 +5,7 @@
  */
 import { and, eq } from "drizzle-orm";
 import { schema, type Db } from "./client";
-import { hashPassword } from "../lib/security";
+import { claveTemporal, hashPassword } from "../lib/security";
 import { ANIO_LECTIVO, calcularDescuento, generarEstadoCuenta } from "../lib/rules";
 
 export const PASSWORD_DEMO = "Demo2027!";
@@ -74,7 +74,8 @@ const ESTUDIANTES_DEMO = [
   { dni: "70000006", n: "HUANCA SUCA JOSE ALEXANDER", f: "2011-09-08", c: "ANTIGUO" as const, deuda: 0, ap: ["40000006", "HUANCA MAMANI PEDRO", "932109876", "PADRE"] },
 ];
 
-export async function sembrar(db: Db, opts: { demo?: boolean } = {}) {
+/** Año lectivo, niveles, grados y aulas base. Idempotente. */
+async function sembrarEstructura(db: Db) {
   await db.insert(schema.aniosLectivos).values({ anio: 2027, activo: true }).onConflictDoNothing();
 
   const mapaNivel = new Map<string, number>();
@@ -90,6 +91,10 @@ export async function sembrar(db: Db, opts: { demo?: boolean } = {}) {
       await db.insert(schema.aulas).values({ codigo: codigo!, gradoId: g!.id, seccion: seccion! }).onConflictDoNothing();
     }
   }
+}
+
+export async function sembrar(db: Db, opts: { demo?: boolean } = {}) {
+  await sembrarEstructura(db);
 
   await db.insert(schema.docentes).values({ dni: "10000004", nombres: "DOCENTE TUTOR (DEMO)" }).onConflictDoNothing();
   const [doc] = await db.select().from(schema.docentes).where(eq(schema.docentes.dni, "10000004"));
@@ -186,4 +191,29 @@ export async function sembrar(db: Db, opts: { demo?: boolean } = {}) {
       }
     }
   }
+}
+
+/**
+ * Datos iniciales para PRODUCCIÓN: la aplicación queda en cero.
+ * Crea solo la estructura académica base y los usuarios del equipo, cada uno con una clave temporal
+ * aleatoria (se muestra una sola vez) que deben cambiar en su primer ingreso.
+ * No crea usuarios, docentes ni estudiantes de demostración. Idempotente: no toca usuarios existentes.
+ */
+export async function sembrarProduccion(db: Db): Promise<{ dni: string; nombres: string; rol: string; clave: string | null }[]> {
+  await sembrarEstructura(db);
+  const salida: { dni: string; nombres: string; rol: string; clave: string | null }[] = [];
+  for (const u of USUARIOS_EQUIPO) {
+    const [existe] = await db.select().from(schema.usuarios).where(eq(schema.usuarios.dni, u.dni));
+    if (existe) { salida.push({ ...u, clave: null }); continue; }
+    let docenteId: number | null = null;
+    if (u.rol === "DOCENTE") {
+      await db.insert(schema.docentes).values({ dni: u.dni, nombres: u.nombres }).onConflictDoNothing();
+      const [d] = await db.select().from(schema.docentes).where(eq(schema.docentes.dni, u.dni));
+      docenteId = d!.id;
+    }
+    const clave = claveTemporal();
+    await db.insert(schema.usuarios).values({ ...u, passwordHash: await hashPassword(clave), docenteId, debeCambiarClave: true });
+    salida.push({ ...u, clave });
+  }
+  return salida;
 }

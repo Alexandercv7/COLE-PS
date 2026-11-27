@@ -9,9 +9,11 @@ Dos opciones con el mismo código. Ambas usan PostgreSQL.
    ```bash
    cd apps/api
    DATABASE_URL="postgresql://..." npx tsx src/db/migrate.ts
-   DATABASE_URL="postgresql://..." npx tsx src/db/seedcli.ts --sin-demo
+   DATABASE_URL="postgresql://..." npx tsx src/db/seedcli.ts --produccion
    ```
-   Cambie de inmediato las contraseñas de los usuarios iniciales (la demo usa `Demo2027!`) o cree usuarios propios.
+   `--produccion` deja la aplicación en cero: solo estructura base y los usuarios del equipo, con claves temporales aleatorias que se muestran una vez. No crea usuarios ni datos de demostración.
+
+   Guía detallada para Windows: [MIGRACION_NEON_CLOUDFLARE.md](MIGRACION_NEON_CLOUDFLARE.md).
 3. **API (Workers).**
    ```bash
    cd apps/api
@@ -43,7 +45,7 @@ Sirva `apps/web/dist` con Nginx o Caddy y reenvíe `/api` a la API. Ejecute la A
 
 ## Lista de verificación antes de salir a producción
 - [ ] `JWT_SECRET` propio, largo y aleatorio.
-- [ ] Contraseñas demo cambiadas o usuarios demo desactivados.
+- [ ] Carga con `--produccion` (sin usuarios demo). Si se cargó antes con la opción de demostración, desactive los usuarios `1000000X`.
 - [ ] `ENVIRONMENT=production` (la recuperación de clave deja de devolver el código en la respuesta; falta conectar el envío por correo).
 - [ ] `CORS_ORIGIN` limitado al dominio real.
 - [ ] Copias de seguridad de Neon activadas.

@@ -9,6 +9,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
     "db:seed": "tsx --env-file=.env src/db/seedcli.ts",
+    "db:seed:produccion": "tsx --env-file=.env src/db/seedcli.ts --produccion",
     "db:seed:prueba": "tsx --env-file=.env src/db/seedprueba-cli.ts",
     "db:reset": "tsx --env-file=.env src/db/reset.ts",
     "import:estudiantes": "tsx --env-file=.env src/scripts/importar-estudiantes.ts",

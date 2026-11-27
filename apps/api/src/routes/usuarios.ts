@@ -4,7 +4,7 @@ import { z } from "zod";
 import { asc, eq } from "drizzle-orm";
 import { schema } from "../db/client";
 import { auditar } from "../lib/audit";
-import { hashPassword, passwordValida } from "../lib/security";
+import { claveTemporal, hashPassword, passwordValida } from "../lib/security";
 import { DNI_RE } from "../lib/rules";
 import { ipDe, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
 import type { Rol } from "../db/schema";
@@ -18,14 +18,6 @@ const ROLES_QUE_ASIGNA: Record<string, Rol[]> = {
   DIRECCION: ["ADMINISTRACION", "DOCENTE", "SOPORTE"],
 };
 const rolSchema = z.enum(schema.rolEnum.enumValues);
-
-function claveTemporal(): string {
-  const letras = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  const dig = "23456789";
-  const tomar = (s: string) => s[crypto.getRandomValues(new Uint32Array(1))[0] % s.length];
-  const base = Array.from({ length: 8 }, () => tomar(letras + dig));
-  return [...base, tomar(letras), tomar(dig)].sort(() => crypto.getRandomValues(new Uint8Array(1))[0] - 128).join("");
-}
 
 const publico = (u: typeof schema.usuarios.$inferSelect) => ({
   id: u.id, dni: u.dni, nombres: u.nombres, email: u.email, rol: u.rol, activo: u.activo,

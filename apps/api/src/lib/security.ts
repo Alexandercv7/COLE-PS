@@ -48,3 +48,12 @@ export async function sha256Hex(texto: string): Promise<string> {
 export function passwordValida(p: string): boolean {
   return p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);
 }
+
+/** Clave temporal aleatoria (10 caracteres, sin símbolos ambiguos) con al menos una letra y un número. */
+export function claveTemporal(): string {
+  const letras = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  const dig = "23456789";
+  const tomar = (s: string) => s[crypto.getRandomValues(new Uint32Array(1))[0] % s.length];
+  const base = Array.from({ length: 8 }, () => tomar(letras + dig));
+  return [...base, tomar(letras), tomar(dig)].sort(() => crypto.getRandomValues(new Uint8Array(1))[0] - 128).join("");
+}
