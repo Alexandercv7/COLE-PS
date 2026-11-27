@@ -5,7 +5,7 @@ import { desc, eq } from "drizzle-orm";
 import { schema, type Db } from "../db/client";
 import { auditar } from "../lib/audit";
 import { fechaSistema } from "../lib/env";
-import { EJEMPLOS_IA, esConsultaEstudiante, mencionaAlumno, responderLocal } from "../lib/iaLocal";
+import { detectarFiltro, ejemplosIA, esConsultaEstudiante, fechasEnPregunta, mencionaAlumno, responderLocal } from "../lib/iaLocal";
 import { HERRAMIENTAS_IA } from "../lib/iaTools";
 import { probarProveedor, responderExterno } from "../lib/iaExterno";
 import { cifrarSecreto, descifrarSecreto } from "../lib/secretos";
@@ -26,7 +26,8 @@ const PROVEEDORES = {
 type Proveedor = keyof typeof PROVEEDORES;
 const GESTION_IA = ["DIRECCION", "PROMOTORIA"] as const;
 
-const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use el formato AAAA-MM-DD.");
+const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use el formato AAAA-MM-DD.")
+  .refine((v) => { const d = new Date(`${v}T00:00:00Z`); return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, "La fecha no existe.");
 const consultaSchema = z.object({
   pregunta: z.string().trim().min(3, "Escriba una pregunta.").max(500),
   fechaCorte: fecha.optional(),
@@ -106,7 +107,7 @@ ia.get("/estado", requiereRol(...LECTURA), async (c) => {
       : "Modo local activo: responde con herramientas autorizadas y no requiere API key. Puede configurar un proveedor externo con su API Key.") + limiteAula,
     proveedores: listaProveedores(config),
     herramientas: HERRAMIENTAS_IA,
-    ejemplos: EJEMPLOS_IA,
+    ejemplos: ejemplosIA(fechaSistema(c.env)),
   });
 });
 
@@ -219,7 +220,11 @@ ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema
   const db = c.get("db");
   const u = c.get("usuario");
   const d = c.req.valid("json");
-  const fechaCorte = d.fechaCorte ?? fechaSistema(c.env);
+  const enTexto = fechasEnPregunta(d.pregunta);
+  if (enTexto.invalidas.length) return c.json({ error: `La fecha ${enTexto.invalidas[0]} no es válida. Escríbala como DD/MM/AAAA.` }, 400);
+  // Fecha de corte: la última fecha escrita en la pregunta; si no hay, la fecha vigente del sistema.
+  const fechaCorte = d.fechaCorte ?? enTexto.validas.at(-1) ?? fechaSistema(c.env);
+  const filtro = d.gradoId || d.aulaId ? null : await detectarFiltro(db, d.pregunta);
   let aulasPermitidas: number[] | undefined;
   if (u.rol === "DOCENTE") {
     const asignadas = await db.select({ id: schema.aulas.id }).from(schema.aulas)
@@ -227,7 +232,8 @@ ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema
     aulasPermitidas = asignadas.map((a) => a.id);
   }
   const ctx = {
-    fechaCorte, gradoId: d.gradoId ?? null, aulaId: d.aulaId ?? null,
+    fechaCorte, gradoId: d.gradoId ?? null, aulaId: d.aulaId ?? filtro?.aulaId ?? null,
+    gradoIds: filtro?.gradoIds ?? null, filtroEtiqueta: filtro?.etiqueta,
     rol: u.rol, aulasPermitidas,
   };
   const config = await leerConfig(db);

@@ -32,17 +32,45 @@ const restarDias = (fecha: string, dias: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-const fechasEnTexto = (texto: string): string[] => {
-  const out: string[] = [];
-  const iso = texto.match(/\d{4}-\d{2}-\d{2}/g) ?? [];
-  out.push(...iso);
-  const dmy = texto.match(/\b\d{1,2}\/\d{1,2}\/\d{4}\b/g) ?? [];
-  for (const f of dmy) {
-    const [d, m, a] = f.split("/");
-    out.push(`${a}-${m!.padStart(2, "0")}-${d!.padStart(2, "0")}`);
-  }
-  return [...new Set(out)];
+const esFechaReal = (a: string, m: string, d: string) => {
+  const dt = new Date(Date.UTC(Number(a), Number(m) - 1, Number(d)));
+  return dt.getUTCFullYear() === Number(a) && dt.getUTCMonth() === Number(m) - 1 && dt.getUTCDate() === Number(d);
 };
+
+/** Fechas escritas en la pregunta (AAAA-MM-DD o DD/MM/AAAA), en orden de aparición. */
+export function fechasEnPregunta(texto: string): { validas: string[]; invalidas: string[] } {
+  const validas: string[] = []; const invalidas: string[] = [];
+  const hallazgos: { pos: number; a: string; m: string; d: string; crudo: string }[] = [];
+  for (const x of texto.matchAll(/(\d{4})-(\d{2})-(\d{2})/g)) hallazgos.push({ pos: x.index!, a: x[1]!, m: x[2]!, d: x[3]!, crudo: x[0] });
+  for (const x of texto.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)) hallazgos.push({ pos: x.index!, a: x[3]!, m: x[2]!, d: x[1]!, crudo: x[0] });
+  for (const h of hallazgos.sort((x, y) => x.pos - y.pos)) {
+    if (esFechaReal(h.a, h.m, h.d)) { const iso = `${h.a}-${h.m.padStart(2, "0")}-${h.d.padStart(2, "0")}`; if (!validas.includes(iso)) validas.push(iso); }
+    else invalidas.push(h.crudo);
+  }
+  return { validas, invalidas };
+}
+const fechasEnTexto = (texto: string): string[] => fechasEnPregunta(texto).validas;
+
+/** Detecta nivel, grado o aula mencionados en la pregunta (p. ej. «deudores de 1.° Primaria», «aula 104», «Inicial»). */
+export async function detectarFiltro(db: Db, pregunta: string): Promise<{ gradoIds: number[]; aulaId: number | null; etiqueta: string } | null> {
+  const t = normalizar(pregunta);
+  const grados = await db.select({ id: schema.grados.id, nombre: schema.grados.nombre, nivel: schema.niveles.nombre })
+    .from(schema.grados).innerJoin(schema.niveles, eq(schema.niveles.id, schema.grados.nivelId)).where(eq(schema.grados.activo, true));
+  const aulaTxt = t.match(/\baula\s+([a-z0-9-]{2,8})\b/)?.[1];
+  if (aulaTxt) {
+    const aulas = await db.select({ id: schema.aulas.id, codigo: schema.aulas.codigo, gradoId: schema.aulas.gradoId, seccion: schema.aulas.seccion }).from(schema.aulas);
+    const a = aulas.find((x) => x.codigo.toLowerCase() === aulaTxt);
+    if (a) return { gradoIds: [], aulaId: a.id, etiqueta: `aula ${a.codigo} (${grados.find((g) => g.id === a.gradoId)?.nombre ?? ""} ${a.seccion})` };
+  }
+  const prim = t.match(/\b([1-6])\s*(?:\.?\s*°|º|ro|do|er|to|\.)?\s*(?:grado\s*)?(?:de\s+)?primaria\b/)?.[1];
+  const ini = t.match(/\b([345])\s*anos\b/)?.[1];
+  if (prim) { const g = grados.find((x) => x.nivel === "Primaria" && x.nombre.startsWith(`${prim}.`)); if (g) return { gradoIds: [g.id], aulaId: null, etiqueta: g.nombre }; }
+  if (ini) { const g = grados.find((x) => x.nivel === "Inicial" && x.nombre.includes(`${ini} años`)); if (g) return { gradoIds: [g.id], aulaId: null, etiqueta: g.nombre }; }
+  for (const nivel of ["Inicial", "Primaria"]) {
+    if (new RegExp(`\\b${nivel.toLowerCase()}\\b`).test(t)) return { gradoIds: grados.filter((g) => g.nivel === nivel).map((g) => g.id), aulaId: null, etiqueta: `nivel ${nivel}` };
+  }
+  return null;
+}
 
 export interface RespuestaLocal {
   respuesta: string;
@@ -63,7 +91,8 @@ export async function responderLocal(db: Db, pregunta: string, ctx: ContextoIA):
     /(cuantos|numero|cantidad|total).{0,40}(alumnos?|estudiantes?|matricul)/.test(t) ||
     /(alumnos?|estudiantes?)\s+(hay|tiene|tengo|matriculad|registrad)/.test(t) ||
     /(matricula|alumnos?|estudiantes?).{0,20}(por|de)\s+aula/.test(t) ||
-    /poblacion estudiantil/.test(t)
+    /poblacion estudiantil/.test(t) ||
+    (!!ctx.filtroEtiqueta && /(alumnos?|estudiantes?|matricul)/.test(t))
   ) && !/(deuda|deudor|moros|vencid|recaud|pago)/.test(t);
   const identificador = pregunta.match(/\bE2027-\d{4}\b/i)?.[0] ?? pregunta.match(/\b\d{8}\b/)?.[0];
   const buscaPorNombre = /(alumno|estudiante).{0,30}(llamad|nombre|apellido)/.test(t);
@@ -95,28 +124,34 @@ export async function responderLocal(db: Db, pregunta: string, ctx: ContextoIA):
       respuesta:
         "Puedo consultar alumnos matriculados, deudores, recaudación, morosidad, comparar periodos o generar un reporte. " +
         "También puedo consultar un alumno por DNI o código exacto (solo Dirección, Administración o Promotoría). " +
-        "Ejemplos: “¿Cuántos alumnos hay matriculados?”, “¿Quiénes son los principales deudores al 15/06/2027?”, " +
-        "“¿Cuánto se recaudó al 15/06/2027?”, “¿Cuál es la tasa de morosidad?”, " +
-        "“Compara la recaudación entre 2027-03-31 y 2027-06-15”.",
+        "Ejemplos: “¿Cuántos alumnos hay matriculados?”, “¿Quiénes son los principales deudores?”, " +
+        "“¿Cuánto se recaudó al 15/06/2027?”, “¿Cuál es la tasa de morosidad en Inicial?”, " +
+        "“Compara la recaudación entre 31/03/2027 y 15/06/2027”. Si no indica una fecha, uso la fecha del sistema.",
       herramienta: null,
       herramientas: [],
       datos: null,
     };
   }
 
+  const prefijo = ctx.filtroEtiqueta ? `Filtro: ${ctx.filtroEtiqueta}. ` : "";
   return {
-    respuesta: resultado.resumen,
+    respuesta: prefijo + resultado.resumen,
     herramienta: resultado.herramienta,
     herramientas: [resultado.herramienta],
     datos: resultado.datos,
   };
 }
 
-export const EJEMPLOS_IA = [
-  "¿Cuántos alumnos hay matriculados?",
-  "¿Quiénes son los principales deudores al 15/06/2027?",
-  "¿Cuánto se recaudó al 15/06/2027?",
-  "¿Cuál es la tasa de morosidad al 15/06/2027?",
-  "Compara la recaudación entre 2027-03-31 y 2027-06-15.",
-  "Genera un reporte de recaudación y morosidad al 15/06/2027.",
-];
+const ddmmaaaa = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+/** Ejemplos de preguntas según la fecha vigente del sistema (sin fechas fijas que no correspondan). */
+export function ejemplosIA(fechaSistema: string): string[] {
+  const f = ddmmaaaa(fechaSistema); const antes = ddmmaaaa(restarDias(fechaSistema, 90));
+  return [
+    "¿Cuántos alumnos hay matriculados?",
+    "¿Quiénes son los principales deudores?",
+    `¿Cuánto se recaudó al ${f}?`,
+    "¿Cuál es la tasa de morosidad en Primaria?",
+    `Compara la recaudación entre ${antes} y ${f}.`,
+    "Genera un reporte de recaudación y morosidad.",
+  ];
+}

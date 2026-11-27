@@ -14,7 +14,11 @@ export type HerramientaIA =
 export interface ContextoIA {
   fechaCorte: string;
   gradoId?: number | null;
+  /** Varios grados (p. ej. todo un nivel) detectados en la pregunta. */
+  gradoIds?: number[] | null;
   aulaId?: number | null;
+  /** Texto del filtro aplicado, para mostrarlo en la respuesta. */
+  filtroEtiqueta?: string;
   /** Rol del usuario; limita la consulta individual de alumnos. */
   rol?: string;
   /** Aulas visibles para un docente tutor. */
@@ -29,7 +33,9 @@ export interface ResultadoHerramienta {
 
 const n = (v: string | number | null | undefined) => Number(v ?? 0);
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const money = (v: number) => `S/ ${r2(v).toFixed(2)}`;
+const money = (v: number) => `S/ ${r2(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** AAAA-MM-DD → DD/MM/AAAA para mostrar al usuario. */
+export const fechaLarga = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : iso);
 const pct = (parte: number, total: number) => (total > 0 ? r2((parte / total) * 100) : 0);
 const diasEntre = (desde: string, hasta: string) =>
   Math.max(0, Math.floor((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86400000));
@@ -67,6 +73,7 @@ async function pagos(db: Db) {
 const filtrar = <T extends { gradoId: number; aulaId: number }>(rows: T[], ctx: ContextoIA) =>
   rows.filter((r) =>
     (!ctx.gradoId || r.gradoId === ctx.gradoId) &&
+    (!ctx.gradoIds?.length || ctx.gradoIds.includes(r.gradoId)) &&
     (!ctx.aulaId || r.aulaId === ctx.aulaId) &&
     (!ctx.aulasPermitidas || ctx.aulasPermitidas.includes(r.aulaId)));
 
@@ -197,7 +204,7 @@ export async function consultarEstudiante(db: Db, ctx: ContextoIA, identificador
   const ubicacion = mat ? `${mat.grado}, aula ${mat.aula}` : "sin matrícula 2027";
   const resumen = mat
     ? `El alumno ${est.nombre} (${est.codigo}) está en ${ubicacion}, matrícula ${mat.estado}. ` +
-      `Al ${ctx.fechaCorte} tiene ${money(deuda)} de deuda vencida en ${vencidas.length} cuota(s).`
+      `Al ${fechaLarga(ctx.fechaCorte)} tiene ${money(deuda)} de deuda vencida en ${vencidas.length} cuota(s).`
     : `El alumno ${est.nombre} (${est.codigo}) está registrado, pero no tiene matrícula ${ANIO_LECTIVO}.`;
 
   return {
@@ -231,9 +238,9 @@ export async function consultarDeudores(db: Db, ctx: ContextoIA): Promise<Result
   const top = [...porEstudiante.values()].sort((a, b) => b.monto - a.monto).slice(0, 5);
   const total = r2(filas.reduce((s, c) => s + c.saldo, 0));
   const resumen = top.length
-    ? `Al corte ${ctx.fechaCorte} hay ${porEstudiante.size} estudiante(s) con deuda vencida por ${money(total)}. ` +
+    ? `Al corte ${fechaLarga(ctx.fechaCorte)} hay ${porEstudiante.size} estudiante(s) con deuda vencida por ${money(total)}. ` +
       `Principales deudores: ${top.map((d) => `${d.estudiante} (${money(d.monto)}, ${d.dias} días)`).join("; ")}.`
-    : `Al corte ${ctx.fechaCorte} no se registran deudas vencidas con los filtros indicados.`;
+    : `Al corte ${fechaLarga(ctx.fechaCorte)} no se registran deudas vencidas con los filtros indicados.`;
   return { herramienta: "consultar_deudores", resumen, datos: { fechaCorte: ctx.fechaCorte, total, estudiantes: porEstudiante.size, top } };
 }
 
@@ -251,7 +258,7 @@ export async function consultarRecaudacion(db: Db, ctx: ContextoIA): Promise<Res
   const mensual = [...meses.entries()].map(([mes, monto]) => ({ mes, monto })).sort((a, b) => a.mes.localeCompare(b.mes));
   const porGrado = [...grados.entries()].map(([grado, monto]) => ({ grado, monto })).sort((a, b) => b.monto - a.monto);
   const mejor = mensual.reduce((a, b) => (b.monto > a.monto ? b : a), { mes: "-", monto: 0 });
-  const resumen = `Al corte ${ctx.fechaCorte} la recaudación acumulada es ${money(total)} con ${filas.length} pago(s). ` +
+  const resumen = `Al corte ${fechaLarga(ctx.fechaCorte)} la recaudación acumulada es ${money(total)} con ${filas.length} pago(s). ` +
     `El mes con mayor ingreso es ${mejor.mes} (${money(mejor.monto)}).`;
   return { herramienta: "consultar_recaudacion", resumen, datos: { fechaCorte: ctx.fechaCorte, total, pagos: filas.length, mensual, porGrado } };
 }
@@ -270,7 +277,7 @@ export async function consultarMorosidad(db: Db, ctx: ContextoIA): Promise<Resul
     tramo: t, cantidad: vencidas.filter((c) => tramo(c.dias) === t).length,
     monto: r2(vencidas.filter((c) => tramo(c.dias) === t).reduce((s, c) => s + c.saldo, 0)),
   }));
-  const resumen = `Al corte ${ctx.fechaCorte} la tasa de morosidad es ${tasa.toFixed(2)} %: ${money(deudaVencida)} vencidos ` +
+  const resumen = `Al corte ${fechaLarga(ctx.fechaCorte)} la tasa de morosidad es ${tasa.toFixed(2)} %: ${money(deudaVencida)} vencidos ` +
     `sobre ${money(totalEmitido)} emitidos, en ${vencidas.length} cuota(s). ` +
     `El tramo de 61+ días concentra ${money(tramos[2]!.monto)}.`;
   return { herramienta: "consultar_morosidad", resumen, datos: { fechaCorte: ctx.fechaCorte, tasa, deudaVencida, totalEmitido, cuotasVencidas: vencidas.length, tramos } };
@@ -288,7 +295,7 @@ export async function compararPeriodos(db: Db, fechaA: string, fechaB: string, c
   const dB = (morB.datos as any).deudaVencida as number;
   const difR = r2(rB - rA);
   const difD = r2(dB - dA);
-  const resumen = `Entre ${fechaA} y ${fechaB}, la recaudación pasó de ${money(rA)} a ${money(rB)} (${difR >= 0 ? "+" : ""}${money(difR)}). ` +
+  const resumen = `Entre ${fechaLarga(fechaA)} y ${fechaLarga(fechaB)}, la recaudación pasó de ${money(rA)} a ${money(rB)} (${difR >= 0 ? "+" : ""}${money(difR)}). ` +
     `La deuda vencida pasó de ${money(dA)} a ${money(dB)} (${difD >= 0 ? "+" : ""}${money(difD)}).`;
   return {
     herramienta: "comparar_periodos", resumen,
@@ -304,7 +311,7 @@ export async function generarReporte(db: Db, ctx: ContextoIA): Promise<Resultado
   const [deudores, recaudacion, morosidad] = await Promise.all([
     consultarDeudores(db, ctx), consultarRecaudacion(db, ctx), consultarMorosidad(db, ctx),
   ]);
-  const resumen = `Reporte al ${ctx.fechaCorte}: recaudación ${money((recaudacion.datos as any).total)}, ` +
+  const resumen = `Reporte al ${fechaLarga(ctx.fechaCorte)}: recaudación ${money((recaudacion.datos as any).total)}, ` +
     `deuda vencida ${money((morosidad.datos as any).deudaVencida)} y morosidad ${(morosidad.datos as any).tasa.toFixed(2)} %. ` +
     `${(deudores.datos as any).estudiantes} estudiante(s) con deuda vencida.`;
   return {

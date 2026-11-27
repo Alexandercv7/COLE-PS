@@ -18,14 +18,6 @@ interface Mensaje {
   feedbackComentario?: string;
 }
 
-function fechaEnTexto(texto: string): string | null {
-  const iso = texto.match(/\d{4}-\d{2}-\d{2}/);
-  if (iso) return iso[0];
-  const dmy = texto.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
-  if (dmy) return `${dmy[3]}-${dmy[2]!.padStart(2, "0")}-${dmy[1]!.padStart(2, "0")}`;
-  return null;
-}
-
 const PROVEEDORES = [
   { id: "LOCAL", nombre: "Modo local", modelo: "", endpoint: "" },
   { id: "OPENAI", nombre: "OpenAI", modelo: "gpt-4o-mini", endpoint: "https://api.openai.com/v1" },
@@ -43,7 +35,6 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
     { rol: "assistant", texto: "Hola. Soy el asistente del SGP-MPS 2027. Puedo consultar alumnos, deudores, recaudación, morosidad, comparar periodos o generar un reporte. Para un alumno específico, indícame su DNI o código exacto. ¿Qué necesitas?" },
   ]);
   const [pregunta, setPregunta] = useState("");
-  const [fechaCorte, setFechaCorte] = useState("");
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
   const [feedbackAbierto, setFeedbackAbierto] = useState<number | null>(null);
@@ -58,10 +49,7 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
   const esGestor = ["DIRECCION", "PROMOTORIA"].includes(usuario.rol);
   const claveDeEsteProveedor = !!config?.tieneApiKey && config?.proveedor === configForm.proveedor;
 
-  const cargarEstado = () => api("GET", "/api/ia/estado").then((e) => {
-    setEstado(e);
-    setFechaCorte((f) => f || e.fechaSistema || new Date().toISOString().slice(0, 10));
-  }).catch((e) => setError(e.message));
+  const cargarEstado = () => api("GET", "/api/ia/estado").then(setEstado).catch((e) => setError(e.message));
 
   const cargarConfig = () => {
     if (!esGestor) return;
@@ -101,10 +89,9 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
     setError("");
     setMensajes((m) => [...m, { rol: "user", texto: p }]);
     setCargando(true);
-    const fecha = fechaEnTexto(p) ?? fechaCorte;
-    if (fecha !== fechaCorte) setFechaCorte(fecha);
     try {
-      const r = await api("POST", "/api/ia/consultar", { pregunta: p, fechaCorte: fecha });
+      // La fecha de corte sale de la pregunta; si no hay, el servidor usa la fecha vigente del sistema.
+      const r = await api("POST", "/api/ia/consultar", { pregunta: p });
       setMensajes((m) => [...m, {
         rol: "assistant", texto: r.respuesta, id: r.id, fechaCorte: r.fechaCorte,
         fuente: r.fuente, herramientas: r.herramientas, datos: r.datos,
@@ -205,7 +192,7 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
                 <div>{m.texto}</div>
                 {!!m.herramientas?.length && <div className="fuente">
                   <span>Fuente: {m.herramientas.join(", ")}</span>
-                  <span>Corte: {m.fechaCorte ?? "—"}</span>
+                  <span>Corte: {m.fechaCorte ? m.fechaCorte.split("-").reverse().join("/") : "—"}</span>
                   <span>{m.modo === "EXTERNO" ? `IA externa ${m.proveedor}` : "Modo local"}</span>
                   {m.fuente?.filtros?.gradoId && <span>Grado: {m.fuente.filtros.gradoId}</span>}
                   {m.fuente?.filtros?.aulaId && <span>Aula: {m.fuente.filtros.aulaId}</span>}
@@ -248,23 +235,12 @@ export default function Asistente({ usuario }: { usuario: Usuario }) {
             <input value={pregunta} onChange={(e) => setPregunta(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") enviar(); }} placeholder="Escribe una pregunta sobre recaudación, deudas o morosidad" />
             <button className="btn primario" disabled={cargando || !pregunta.trim()} onClick={() => enviar()}>Enviar</button>
           </div>
-          <div className="filtros" style={{ marginTop: 10 }}>
-            <input type="date" value={fechaCorte} onChange={(e) => setFechaCorte(e.target.value)} aria-label="Fecha de corte" />
-          </div>
           <div className="sugerencias">
             {(estado?.ejemplos ?? []).map((e: string) => <button key={e} onClick={() => enviar(e)}>{e}</button>)}
           </div>
         </div></div>
 
         <div>
-          <div className="tarjeta"><h2>HERRAMIENTAS AUTORIZADAS</h2><div className="cuerpo">
-            <p style={{ marginTop: 0, fontSize: 12, color: "var(--suave)" }}>El asistente no ejecuta SQL libre. Solo usa estas herramientas y devuelve datos de la base.</p>
-            {(estado?.herramientas ?? []).map((h: any) => <div key={h.nombre} style={{ padding: "7px 0", borderTop: "1px solid #e6ebf3" }}>
-              <b style={{ fontSize: 12, color: "var(--azul)" }}>{h.nombre}</b>
-              <div className="pie" style={{ marginTop: 2 }}>{h.descripcion}</div>
-            </div>)}
-          </div></div>
-
           <div className="tarjeta"><h2>PROVEEDORES</h2><div className="cuerpo">
             {(estado?.proveedores ?? []).map((p: any) => <div key={p.id} style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", fontSize: 12 }}>
               <span>{p.nombre}</span>
