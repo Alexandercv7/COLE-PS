@@ -63,3 +63,11 @@ Las pruebas usan una base PGlite en memoria; no tocan sus datos locales.
 - **Error al iniciar PGlite:** otra instancia de la API usa `.data/pglite`. Detenga `npm run dev` antes de `db:reset`, `db:migrate` o `db:seed`.
 - **La web muestra «Error de comunicación»:** la API no está en el puerto 8787. Revise la terminal de `npm run dev`.
 - **Usar PostgreSQL propio en local:** defina `DATABASE_URL` en `apps/api/.env` y ejecute `npm run db:migrate && npm run db:seed`.
+
+## Datos de prueba masivos
+
+`npm run db:seed:prueba` carga (sobre la base de demostración) unos 280 estudiantes de Inicial y Primaria con apoderados, hermanos, 18 aulas (secciones A y B), matrículas confirmadas, borradores bloqueados por deuda 2026 o documentos, anuladas, estados de cuenta, pagos con descuentos y morosidad. Es determinista e idempotente (no duplica si se repite) y aparece como el lote `DATOS_PRUEBA_G4`.
+
+- Los nombres de la hoja de Inicial 3 años se mezclaron con listas adicionales; DNI, fechas de nacimiento, apoderados y teléfonos son generados. No hay datos reales de menores.
+- Los pagos se simulan hasta el 15/09/2027: use `fechaCorte=2027-09-15` en Deudas, o `FECHA_SISTEMA=2027-09-15`, para ver la morosidad.
+- Para volver a empezar: `npm run db:reset` y luego `npm run db:seed:prueba`.
