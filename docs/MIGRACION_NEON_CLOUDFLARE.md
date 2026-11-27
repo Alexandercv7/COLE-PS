@@ -101,9 +101,9 @@ Pruebe en el navegador `https://sgp-mps-2027-api.SUBDOMINIO.workers.dev/api/salu
 cd ..\web
 $env:VITE_API_URL = "https://sgp-mps-2027-api.SUBDOMINIO.workers.dev"
 npm run build
-npx wrangler pages deploy dist --project-name sgp-mps-2027
+npx wrangler pages deploy dist --project-name sgp-mps
 ```
-La primera vez pregunta si crea el proyecto: acepte y use `main` como rama de producción. La web queda en `https://sgp-mps-2027.pages.dev`.
+La primera vez pregunta si crea el proyecto: acepte y use `main` como rama de producción. La web queda en `https://sgp-mps.pages.dev`.
 
 ## Paso 10. Permitir que la web hable con la API (CORS)
 Abra `apps/api/wrangler.toml` y confirme que `CORS_ORIGIN` es la dirección real de la web (si Pages le dio otra, use esa). Luego:

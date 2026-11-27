@@ -28,7 +28,7 @@ Dos opciones con el mismo código. Ambas usan PostgreSQL.
    ```bash
    cd apps/web
    VITE_API_URL="https://sgp-mps-2027-api.<subdominio>.workers.dev" npm run build
-   npx wrangler pages deploy dist --project-name sgp-mps-2027
+   npx wrangler pages deploy dist --project-name sgp-mps
    ```
    Para que las rutas como `/estudiantes` funcionen al recargar, agregue `apps/web/public/_redirects` con `/* /index.html 200`.
 
