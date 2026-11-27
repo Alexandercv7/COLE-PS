@@ -29,7 +29,7 @@ function claveTemporal(): string {
 
 const publico = (u: typeof schema.usuarios.$inferSelect) => ({
   id: u.id, dni: u.dni, nombres: u.nombres, email: u.email, rol: u.rol, activo: u.activo,
-  bloqueado: !!u.bloqueadoHasta && u.bloqueadoHasta > new Date(), creadoEn: u.creadoEn,
+  bloqueado: !!u.bloqueadoHasta && u.bloqueadoHasta > new Date(), debeCambiarClave: u.debeCambiarClave, creadoEn: u.creadoEn,
 });
 
 usuariosRoutes.get("/", async (c) => {

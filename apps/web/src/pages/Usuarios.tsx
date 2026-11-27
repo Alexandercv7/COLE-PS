@@ -1,9 +1,15 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ROLES, type Rol, type Usuario } from "../api";
 
-interface Fila { id: number; dni: string; nombres: string; email: string | null; rol: Rol; activo: boolean; bloqueado: boolean }
+interface Fila { id: number; dni: string; nombres: string; email: string | null; rol: Rol; activo: boolean; bloqueado: boolean; debeCambiarClave?: boolean }
 const etiqueta = (r: Rol) => ROLES.find((x) => x.valor === r)?.etiqueta ?? r;
+const ORDEN_ROL: Rol[] = ["PROMOTORIA", "DIRECCION", "ADMINISTRACION", "DOCENTE", "SOPORTE"];
+const PERMISOS: Record<Rol, string> = {
+  PROMOTORIA: "Ve todo y asigna cualquier rol", DIRECCION: "Gestiona matrícula, estructura y usuarios (menos Promotoría)",
+  ADMINISTRACION: "Registra matrículas, pagos y consultas", DOCENTE: "Consulta solo la nómina de su aula", SOPORTE: "Configuración técnica y diagnóstico",
+};
 const vacio = { dni: "", nombres: "", email: "", rol: "ADMINISTRACION" as Rol, clave: "" };
+const iniciales = (n: string) => n.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ ]/g, " ").split(/\s+/).filter(Boolean).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 
 export default function Usuarios({ usuario }: { usuario: Usuario }) {
   const [filas, setFilas] = useState<Fila[]>([]);
@@ -13,6 +19,8 @@ export default function Usuarios({ usuario }: { usuario: Usuario }) {
   const [msg, setMsg] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [clave, setClave] = useState<{ nombre: string; valor: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [buscar, setBuscar] = useState("");
+  const [filtroRol, setFiltroRol] = useState<Rol | "">("");
 
   async function cargar() {
     const r = await api("GET", "/api/usuarios");
@@ -38,6 +46,18 @@ export default function Usuarios({ usuario }: { usuario: Usuario }) {
     const r = await api("POST", `/api/usuarios/${u.id}/restablecer`, { clave: t.trim() || undefined }); setClave({ nombre: u.nombres, valor: r.claveTemporal }); setMsg({ tipo: "ok", texto: "Clave restablecida." });
   }); };
 
+  const resumen = useMemo(() => ({
+    total: filas.length, activos: filas.filter((u) => u.activo && !u.bloqueado).length,
+    pendientes: filas.filter((u) => u.activo && u.debeCambiarClave).length,
+    inactivos: filas.filter((u) => !u.activo).length + filas.filter((u) => u.activo && u.bloqueado).length,
+  }), [filas]);
+  const visibles = useMemo(() => {
+    const q = buscar.trim().toLowerCase();
+    return filas
+      .filter((u) => (!filtroRol || u.rol === filtroRol) && (!q || u.nombres.toLowerCase().includes(q) || u.dni.includes(q)))
+      .sort((a, b) => ORDEN_ROL.indexOf(a.rol) - ORDEN_ROL.indexOf(b.rol) || a.nombres.localeCompare(b.nombres));
+  }, [filas, buscar, filtroRol]);
+
   return (<>
     <div className="cabecera"><div><h1>Usuarios y roles</h1><div className="miga">Inicio › Usuarios y roles · Quién puede ingresar y con qué perfil</div></div>
       <div className="acciones"><button className="btn primario" onClick={() => setAbierto(!abierto)}>{abierto ? "Cancelar" : "Nuevo usuario"}</button></div></div>
@@ -51,17 +71,42 @@ export default function Usuarios({ usuario }: { usuario: Usuario }) {
         <div className="campo"><label htmlFor="u-rol">Rol</label><select id="u-rol" value={f.rol} onChange={(e) => setF({ ...f, rol: e.target.value as Rol })}>{asignables.map((r) => <option key={r} value={r}>{etiqueta(r)}</option>)}</select></div>
         <div className="campo"><label htmlFor="u-clave">Clave temporal (opcional)</label><input id="u-clave" autoComplete="off" placeholder="Vacío = automática" value={f.clave} onChange={(e) => setF({ ...f, clave: e.target.value })} /></div>
         <button className="btn primario" disabled={ocupado}>Crear usuario</button></div></form>}
-      <div className="tarjeta"><table className="tabla-usuarios">
-        <thead><tr><th>DNI</th><th>Apellidos y nombres</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead>
-        <tbody>{filas.map((u) => { const propio = u.id === usuario.id; const gestionable = asignables.includes(u.rol); return (
-          <tr key={u.id}><td>{u.dni}</td><td>{u.nombres}{propio && <> <span className="chip">Usted</span></>}</td>
-            <td>{gestionable && !propio
-              ? <select aria-label={`Rol de ${u.nombres}`} value={u.rol} disabled={ocupado} onChange={(e) => cambiarRol(u, e.target.value as Rol)}>{asignables.map((r) => <option key={r} value={r}>{etiqueta(r)}</option>)}</select>
-              : etiqueta(u.rol)}</td>
-            <td>{!u.activo ? <span className="chip rojo">Inactivo</span> : u.bloqueado ? <span className="chip naranja">Bloqueado</span> : <span className="chip verde">Activo</span>}</td>
-            <td>{gestionable ? <>
-              <button className="btn" disabled={ocupado} onClick={() => restablecer(u)}>Restablecer clave</button>{" "}
-              {!propio && <button className="btn" disabled={ocupado} onClick={() => alternar(u)}>{u.activo ? "Desactivar" : "Activar"}</button>}</> : <span className="pie" style={{ margin: 0 }}>Solo Promotoría</span>}</td></tr>); })}</tbody></table></div>
-      <div className="pie">Promotoría asigna cualquier rol. Dirección administra Administración, Docente y Soporte técnico. Cada cambio queda en Auditoría.</div>
+
+      <div className="usr-resumen" aria-label="Resumen de usuarios">
+        <div><b>{resumen.total}</b><span>Usuarios</span></div>
+        <div className="verde"><b>{resumen.activos}</b><span>Activos</span></div>
+        <div className="ambar"><b>{resumen.pendientes}</b><span>Con clave temporal</span></div>
+        <div className="rojo"><b>{resumen.inactivos}</b><span>Inactivos o bloqueados</span></div>
+      </div>
+
+      <div className="tarjeta">
+        <div className="usr-filtros">
+          <input type="search" value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por nombre o DNI" aria-label="Buscar usuario" />
+          <div className="usr-roles" role="group" aria-label="Filtrar por rol">
+            <button className={!filtroRol ? "on" : ""} onClick={() => setFiltroRol("")}>Todos</button>
+            {ORDEN_ROL.map((r) => <button key={r} className={filtroRol === r ? "on" : ""} onClick={() => setFiltroRol(filtroRol === r ? "" : r)}><i className={`punto ${r}`} />{etiqueta(r).split(" /")[0]}</button>)}
+          </div>
+        </div>
+        <table className="tabla-usuarios">
+          <thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th className="der">Acciones</th></tr></thead>
+          <tbody>
+            {!visibles.length && <tr><td colSpan={4} className="usr-vacio">Ningún usuario coincide con la búsqueda.</td></tr>}
+            {visibles.map((u) => { const propio = u.id === usuario.id; const gestionable = asignables.includes(u.rol); return (
+              <tr key={u.id} className={u.activo ? "" : "inactivo"}>
+                <td><div className="usr-persona"><span className={`usr-avatar ${u.rol}`} aria-hidden="true">{iniciales(u.nombres)}</span>
+                  <div><b>{u.nombres}{propio && <span className="chip" style={{ marginLeft: 8 }}>Usted</span>}</b><small>DNI {u.dni}</small></div></div></td>
+                <td>{gestionable && !propio
+                  ? <select className="usr-rol" aria-label={`Rol de ${u.nombres}`} value={u.rol} disabled={ocupado} onChange={(e) => cambiarRol(u, e.target.value as Rol)}>{asignables.map((r) => <option key={r} value={r}>{etiqueta(r)}</option>)}</select>
+                  : <span className="usr-rol-fijo" title={PERMISOS[u.rol]}><i className={`punto ${u.rol}`} />{etiqueta(u.rol)}</span>}</td>
+                <td>{!u.activo ? <span className="chip rojo">Inactivo</span> : u.bloqueado ? <span className="chip naranja">Bloqueado</span> : u.debeCambiarClave ? <span className="chip naranja" title="Debe crear su clave personal en el primer ingreso">Clave temporal</span> : <span className="chip verde">Activo</span>}</td>
+                <td className="der">{gestionable ? <div className="usr-acciones">
+                  <button disabled={ocupado} onClick={() => restablecer(u)}>Restablecer clave</button>
+                  {!propio && <button className={u.activo ? "peligro" : ""} disabled={ocupado} onClick={() => alternar(u)}>{u.activo ? "Desactivar" : "Activar"}</button>}</div>
+                  : <span className="usr-solo">Solo Promotoría</span>}</td></tr>); })}
+          </tbody>
+        </table>
+      </div>
+      <div className="usr-leyenda"><h3>Qué puede hacer cada rol</h3><ul>{ORDEN_ROL.map((r) => <li key={r}><i className={`punto ${r}`} /><b>{etiqueta(r)}</b> {PERMISOS[r]}</li>)}</ul>
+        <p>Promotoría asigna cualquier rol; Dirección administra Administración, Docente y Soporte técnico. Cada cambio queda en Auditoría.</p></div>
     </div></>);
 }
