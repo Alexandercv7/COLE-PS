@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useState } from "react";
 import { api } from "../api";
 import { Kpi, Vacio } from "../components/ui";
+import { AccionesReporte, CabeceraImpresion } from "../components/Reporte";
+import type { Hoja } from "../lib/xlsx";
 
 const ACCIONES: Record<string, string> = {
   LOGIN: "Inicio de sesión", CAMBIAR_CLAVE: "Cambio de clave", CAMBIO_CLAVE: "Cambio de clave",
@@ -36,15 +38,22 @@ export default function Auditoria() {
     return () => clearTimeout(t);
   }, [f]);
 
+  const hojas = async (): Promise<Hoja[]> => {
+    const qs = new URLSearchParams({ ...(Object.fromEntries(Object.entries(f).filter(([, v]) => v)) as Record<string, string>), limite: "500" }).toString();
+    const r = await api("GET", `/api/auditoria?${qs}`);
+    return [{ nombre: "Auditoría", columnas: [{ titulo: "Fecha", tipo: "fecha", ancho: 12 }, { titulo: "Hora", ancho: 10 }, { titulo: "Usuario (DNI)", ancho: 15 }, { titulo: "Acción", ancho: 28 }, { titulo: "Código de acción", ancho: 26 }, { titulo: "Entidad", ancho: 18 }, { titulo: "N.° entidad" }, { titulo: "IP", ancho: 16 }, { titulo: "Resultado" }],
+      filas: r.filas.map((a: any) => [diaLima(a.fecha), horaLima(a.fecha), a.usuarioDni ?? "", etiqueta(a.accion), a.accion, a.entidad ?? "", a.entidadId ?? "", a.ip ?? "", NOMBRE_RESULTADO[a.resultado] ?? a.resultado]) }];
+  };
   const fallidos = d.filas.filter((a) => a.resultado !== "OK").length;
   const usuarios = new Set(d.filas.map((a) => a.usuarioDni).filter(Boolean)).size;
   const hayFiltros = Object.values(f).some(Boolean);
   const opcionesAccion = Object.entries(ACCIONES).filter(([k]) => k !== "CAMBIO_CLAVE").sort((a, b) => a[1].localeCompare(b[1], "es"));
 
   return (<>
-    <div className="cabecera"><div><h1>Auditoría</h1><div className="miga">Inicio › Auditoría · Registro de acciones</div></div></div>
+    <div className="cabecera"><div><h1>Auditoría</h1><div className="miga">Inicio › Auditoría · Registro de acciones</div></div><AccionesReporte archivo="auditoria" hojas={hojas} /></div>
     <div className="contenido">
-      <div className="barra-filtros">
+      <CabeceraImpresion titulo="Auditoría · Registro de acciones" detalle={[f.usuario && `Usuario ${f.usuario}`, f.accion && etiqueta(f.accion), f.resultado && NOMBRE_RESULTADO[f.resultado], f.desde && `Desde ${f.desde.split("-").reverse().join("/")}`, f.hasta && `Hasta ${f.hasta.split("-").reverse().join("/")}`, `${d.filas.length} de ${d.total} registro(s)`]} />
+      <div className="barra-filtros no-imprimir">
         <label className="f">Usuario (DNI)<input inputMode="numeric" placeholder="Ej. 20000001" value={f.usuario} onChange={(e) => setF({ ...f, usuario: e.target.value.replace(/\D/g, "") })} /></label>
         <label className="f">Acción<select value={f.accion} onChange={(e) => setF({ ...f, accion: e.target.value })} style={{ minWidth: 220 }}>
           <option value="">Todas las acciones</option>{opcionesAccion.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>

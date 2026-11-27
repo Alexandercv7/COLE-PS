@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Kpi, Vacio, money, fecha, pct, ordenGrado } from "../components/ui";
+import { AccionesReporte, CabeceraImpresion } from "../components/Reporte";
+import type { Hoja } from "../lib/xlsx";
 const mes = (v: string) => {
   if (!v) return "-";
   const [a, m] = v.split("-");
@@ -40,13 +42,24 @@ export default function Dashboard() {
   const COLOR: Record<string, string> = { "1-30": "var(--klein)", "31-60": "var(--dorado)", "61+": "var(--rojo)" };
   const nPagos = (d?.pagos?.puntuales ?? 0) + (d?.pagos?.tardios ?? 0);
   const vencida = Number(d?.kpi?.deudaVencida ?? 0);
+  const hojas = (): Hoja[] => !d ? [] : [
+    { nombre: "Indicadores", columnas: [{ titulo: "Indicador", ancho: 30 }, { titulo: "Valor", tipo: "decimal", ancho: 16 }, { titulo: "Unidad" }, { titulo: "Corte", tipo: "fecha" }],
+      filas: [["Recaudación total", d.kpi.recaudacionTotal, "S/", d.fechaCorte], ["Deuda pendiente", d.kpi.deudaPendiente, "S/", d.fechaCorte], ["Deuda vencida", d.kpi.deudaVencida, "S/", d.fechaCorte], ["Tasa de morosidad", d.kpi.tasaMorosidad, "%", d.fechaCorte], ["Cumplimiento de cuotas", d.kpi.cumplimiento, "%", d.fechaCorte], ["Alumnos matriculados", d.kpi.alumnosMatriculados, "alumnos", d.fechaCorte], ["Pagos registrados", d.kpi.pagosRegistrados, "pagos", d.fechaCorte]] },
+    { nombre: "Recaudación mensual", columnas: [{ titulo: "Mes", ancho: 14 }, { titulo: "Monto", tipo: "moneda" }, { titulo: "Pagos", tipo: "entero" }], filas: (d.recaudacionMensual ?? []).map((x: any) => [mes(x.mes), x.monto, x.pagos]) },
+    { nombre: "Por grado", columnas: [{ titulo: "Grado", ancho: 18 }, { titulo: "Alumnos", tipo: "entero" }, { titulo: "Aforo", tipo: "entero" }, { titulo: "Recaudado", tipo: "moneda" }, { titulo: "Pendiente", tipo: "moneda" }, { titulo: "% cobrado", tipo: "entero" }],
+      filas: grados.map((x: any) => [x.grado, x.alumnos, x.aforo, x.recaudado, x.deuda, pct(Number(x.recaudado), Number(x.recaudado) + Number(x.deuda))]) },
+    { nombre: "Morosidad por tramo", columnas: [{ titulo: "Tramo (días)" }, { titulo: "Cuotas", tipo: "entero" }, { titulo: "Monto", tipo: "moneda" }], filas: tramos.map((t) => [t.tramo, t.cantidad, t.monto]) },
+    { nombre: "Mayores deudores", columnas: [{ titulo: "Estudiante", ancho: 36 }, { titulo: "DNI" }, { titulo: "Grado", ancho: 16 }, { titulo: "Aula" }, { titulo: "Cuotas vencidas", tipo: "entero" }, { titulo: "Mayor atraso (días)", tipo: "entero" }, { titulo: "Deuda", tipo: "moneda" }],
+      filas: (d.topDeudores ?? []).map((x: any) => [x.estudiante, x.dni, x.grado, x.aula, x.cuotas, x.dias, x.monto]) },
+  ];
 
   return (<>
     <div className="cabecera">
       <div><h1>Dashboard BI</h1><div className="miga">Inicio &gt; Dashboard BI &gt; Recaudación y morosidad</div></div>
-      <div className="acciones"><button className="btn" onClick={() => window.print()}>Imprimir / PDF</button></div>
+      <AccionesReporte archivo="dashboard-bi" hojas={hojas} deshabilitado={!d} />
     </div>
     <div className="contenido">
+      <CabeceraImpresion titulo="Dashboard BI · Recaudación y morosidad" detalle={[`Corte al ${fecha(fechaCorte)}`, gradoId ? (catalogo?.grados ?? []).find((g: any) => String(g.id) === gradoId)?.nombre : "Todos los grados", aulaId ? `Aula ${(catalogo?.aulas ?? []).find((a: any) => String(a.id) === aulaId)?.codigo}` : "Todas las aulas"]} />
       <div className="barra-filtros no-imprimir">
         <label className="f">Fecha de corte<input type="date" value={fechaCorte} onChange={(e) => setFechaCorte(e.target.value)} /></label>
         <label className="f">Grado<select value={gradoId} onChange={(e) => { setGradoId(e.target.value); setAulaId(""); }}>

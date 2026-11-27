@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Kpi, Vacio, money, fecha, pct, ordenGrado, nombreConceptoDeuda } from "../components/ui";
+import { AccionesReporte, CabeceraImpresion } from "../components/Reporte";
+import type { Hoja } from "../lib/xlsx";
 
 export default function Deudas() {
   const [d, setD] = useState<any>(null);
@@ -34,14 +36,23 @@ export default function Deudas() {
   const COLOR: Record<string, string> = { "1-30": "var(--klein)", "31-60": "var(--dorado)", "61+": "var(--rojo)" };
   const gradosDeuda = [...(d?.resumen?.porGrado ?? [])].sort((a: any, b: any) => ordenGrado(a.grado) - ordenGrado(b.grado));
   const maxGrado = Math.max(1, ...gradosDeuda.map((g: any) => Number(g.monto)));
+  const hojas = (): Hoja[] => !d ? [] : [
+    { nombre: "Cuotas vencidas", columnas: [{ titulo: "Estudiante", ancho: 36 }, { titulo: "Grado", ancho: 16 }, { titulo: "Aula" }, { titulo: "Concepto", ancho: 18 }, { titulo: "Vencimiento", tipo: "fecha", ancho: 14 }, { titulo: "Días de atraso", tipo: "entero" }, { titulo: "Saldo", tipo: "moneda" }, { titulo: "Tramo" }],
+      filas: d.filas.map((f: any) => [f.estudiante, f.grado, f.aula, nombreConceptoDeuda(f.concepto, f.numero), f.vencimiento, f.diasAtraso, f.saldo, `${f.tramo} días`]) },
+    { nombre: "Por antigüedad", columnas: [{ titulo: "Tramo (días)" }, { titulo: "Cuotas", tipo: "entero" }, { titulo: "Monto", tipo: "moneda" }], filas: tramos.map((t) => [t.tramo, t.cantidad, t.monto]) },
+    { nombre: "Por grado", columnas: [{ titulo: "Grado", ancho: 18 }, { titulo: "Cuotas", tipo: "entero" }, { titulo: "Monto", tipo: "moneda" }], filas: gradosDeuda.map((g: any) => [g.grado, g.cantidad, g.monto]) },
+    { nombre: "Resumen", columnas: [{ titulo: "Indicador", ancho: 26 }, { titulo: "Valor", tipo: "decimal" }], filas: [["Deuda vencida (S/)", d.resumen.totalVencido], ["Cuotas vencidas", d.resumen.cuotasVencidas], ["Estudiantes con deuda", d.resumen.estudiantes], ["Antigüedad promedio (días)", d.resumen.promedioDias]] },
+  ];
   const hayDeuda = Number(d?.resumen?.totalVencido ?? 0) > 0;
 
   return (<>
     <div className="cabecera">
       <div><h1>Deudas y Morosidad</h1><div className="miga">Inicio &gt; Deudas y Morosidad &gt; Cuotas vencidas y antigüedad</div></div>
+      <AccionesReporte archivo="deudas-morosidad" hojas={hojas} deshabilitado={!d} />
     </div>
     <div className="contenido">
-      <div className="barra-filtros">
+      <CabeceraImpresion titulo="Deudas y morosidad · Cuotas vencidas" detalle={[`Corte al ${fecha(fechaCorte)}`, gradoId ? (catalogo?.grados ?? []).find((g: any) => String(g.id) === gradoId)?.nombre : "Todos los grados", aulaId ? `Aula ${(catalogo?.aulas ?? []).find((a: any) => String(a.id) === aulaId)?.codigo}` : "Todas las aulas", tramo ? `Tramo ${tramo} días` : "Todos los tramos"]} />
+      <div className="barra-filtros no-imprimir">
         <label className="f">Fecha de corte<input type="date" value={fechaCorte} onChange={(e) => setFechaCorte(e.target.value)} /></label>
         <label className="f">Grado<select value={gradoId} onChange={(e) => { setGradoId(e.target.value); setAulaId(""); }}>
           <option value="">Todos los grados</option>

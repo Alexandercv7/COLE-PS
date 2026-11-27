@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type Usuario } from "../api";
 import { IconoBuscar, Vacio, inicialesNombre, money } from "../components/ui";
+import { AccionesReporte, CabeceraImpresion } from "../components/Reporte";
+import type { Hoja } from "../lib/xlsx";
 
 const deuda = (f: any) => Number(f.deuda2026) > 0;
 const CONDICION: Record<string, string> = { NUEVO: "Nuevo", ANTIGUO: "Antiguo", REINGRESANTE: "Reingresante" };
@@ -25,14 +27,25 @@ export default function Estudiantes({ usuario }: { usuario: Usuario }) {
     return () => clearTimeout(t);
   }, [q, condicion]);
 
+  async function todos() {
+    let pagina = 1; const acum: any[] = [];
+    for (;;) {
+      const r = await api("GET", `/api/estudiantes?limite=100&pagina=${pagina}&q=${encodeURIComponent(q)}&condicion=${condicion}`);
+      acum.push(...r.filas); if (acum.length >= r.total || !r.filas.length) break; pagina++;
+    }
+    return soloDeuda ? acum.filter(deuda) : acum;
+  }
+  const hojas = async (): Promise<Hoja[]> => [{ nombre: "Estudiantes", columnas: [{ titulo: "Código" }, { titulo: "DNI" }, { titulo: "Apellidos y nombres", ancho: 38 }, { titulo: "Condición", ancho: 14 }, { titulo: "Grado", ancho: 16 }, { titulo: "Aula" }, { titulo: "Matrícula 2027", ancho: 16 }, { titulo: "Deuda 2026", tipo: "moneda" }],
+    filas: (await todos()).map((f) => [f.codigo, f.dni, f.apellidosNombres, CONDICION[f.condicion], f.grado ?? "", f.aula ?? "", f.estadoMatricula === "CONFIRMADA" ? "Confirmada" : f.estadoMatricula === "BORRADOR" ? "Borrador" : "Sin matrícula", Number(f.deuda2026) || 0]) }];
   const filas = soloDeuda ? datos.filas.filter(deuda) : datos.filas;
 
   return (<>
     <div className="cabecera">
       <div><h1>Estudiantes y Matrícula</h1><div className="miga">Inicio › Estudiantes · Matrícula 2027</div></div>
-      <div className="acciones">{puedeCrear && <button className="btn primario" onClick={() => nav("/estudiantes/nuevo")}>Nuevo estudiante</button>}</div>
+      <div className="acciones"><AccionesReporte archivo="estudiantes-matricula-2027" hojas={hojas} />{puedeCrear && <button className="btn primario" onClick={() => nav("/estudiantes/nuevo")}>Nuevo estudiante</button>}</div>
     </div>
     <div className="contenido">
+      <CabeceraImpresion titulo="Estudiantes y matrícula 2027" detalle={[q && `Búsqueda “${q}”`, condicion && `Condición ${CONDICION[condicion]}`, soloDeuda && "Solo con deuda", `${filas.length} estudiante(s) listados de ${datos.total}`]} />
       <div className="herramientas">
         <div className="buscador"><IconoBuscar /><input type="search" placeholder="Buscar por nombre, DNI o código" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar estudiante" /></div>
         <div className="seg-filtro" role="group" aria-label="Condición del estudiante">

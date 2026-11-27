@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, ErrorApi, type Usuario } from "../api";
+import { AccionesReporte, CabeceraImpresion } from "../components/Reporte";
+import type { Hoja } from "../lib/xlsx";
 
 const HOY = () => new Date().toISOString().slice(0, 10);
 function estadoPago(c: any): { clase: string; texto: string } {
@@ -144,6 +146,21 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
   const faltan = obligatorios.filter((c: any) => !c.presente).length;
   const confirmada = mat?.matricula.estado === "CONFIRMADA";
   const pct = aulaSel?.porcentaje ?? 0;
+  const nivelNombre = cat?.niveles.find((n: any) => n.id === nivelId)?.nombre ?? "";
+  const gradoNombre = cat?.grados.find((g: any) => g.id === gradoId)?.nombre ?? "";
+  const aulaTexto = aulaSel ? `${aulaSel.codigo} · Sección ${aulaSel.seccion}` : "";
+  const nombreCuota = (c: any) => (c.concepto === "CUOTA" ? `Cuota ${String(c.numero).padStart(2, "0")}` : c.concepto === "MATRICULA" ? "Matrícula" : "Pack de Módulos");
+  const saldoCuota = (c: any) => Math.max(0, Number(c.montoBase) - Number(c.descuento) - Number(c.montoPagado));
+  const hojasFicha = (): Hoja[] => [
+    { nombre: "Ficha", columnas: [{ titulo: "Código" }, { titulo: "DNI", ancho: 12 }, { titulo: "Apellidos y nombres", ancho: 36 }, { titulo: "Fecha de nacimiento", tipo: "fecha", ancho: 18 }, { titulo: "Condición" }, { titulo: "Nivel" }, { titulo: "Grado", ancho: 16 }, { titulo: "Aula", ancho: 18 },
+      { titulo: "Vacante reservada" }, { titulo: "Deuda 2026", tipo: "moneda" }, { titulo: "Estado de matrícula", ancho: 20 }, { titulo: "DNI apoderado", ancho: 15 }, { titulo: "Apoderado", ancho: 32 }, { titulo: "Parentesco" }, { titulo: "Celular" }, { titulo: "Correo", ancho: 30 }],
+      filas: [[codigo, f.dni, f.apellidosNombres, f.fechaNacimiento, { NUEVO: "Nuevo", ANTIGUO: "Antiguo", REINGRESANTE: "Reingresante" }[f.condicion as string], nivelNombre, gradoNombre, aulaTexto, f.solicitaVacanteReservada ? "Sí" : "No", Number(f.deuda2026) || 0,
+        mat ? { BORRADOR: "Borrador", CONFIRMADA: "Confirmada" }[mat.matricula.estado as string] ?? mat.matricula.estado : "Sin matrícula", f.apoderado.dni, f.apoderado.nombres, f.apoderado.parentesco, f.apoderado.celular, f.apoderado.email]] },
+    { nombre: "Estado de pagos", columnas: [{ titulo: "Concepto", ancho: 18 }, { titulo: "Vencimiento", tipo: "fecha", ancho: 14 }, { titulo: "Monto base", tipo: "moneda" }, { titulo: "Descuento", tipo: "moneda" }, { titulo: "Pagado", tipo: "moneda" }, { titulo: "Saldo", tipo: "moneda" }, { titulo: "Estado", ancho: 14 }],
+      filas: (estadoCuenta?.cuotas ?? []).map((c: any) => [nombreCuota(c), c.vencimiento, Number(c.montoBase), Number(c.descuento), Number(c.montoPagado), saldoCuota(c), estadoPago(c).texto]) },
+    { nombre: "Checklist", columnas: [{ titulo: "Documento", ancho: 42 }, { titulo: "Obligatorio" }, { titulo: "Presentado" }],
+      filas: (mat?.checklist ?? []).map((c: any) => [c.nombre, c.obligatorio ? "Sí" : "No", c.presente ? "Sí" : "No"]) },
+  ];
 
   return (<>
     <div className="cabecera">
@@ -153,15 +170,15 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
         {puedeEditar && !editando && <button className="btn primario" onClick={() => { setMsg(null); setEditando(true); }}>Editar</button>}
         {editando && <button className="btn primario" onClick={guardar} disabled={ocupado}>{estudianteId ? "Guardar cambios" : "Guardar estudiante"}</button>}
         {editando && estudianteId && <button className="btn" onClick={cancelar} disabled={ocupado}>Cancelar</button>}
-        {!editando && estudianteId && <button className="btn" onClick={() => window.print()}>Imprimir</button>}
+        {!editando && estudianteId && <AccionesReporte archivo={`ficha-${f.dni}`} hojas={hojasFicha} />}
         {puedeEditar && !editando && mat?.matricula.estado === "BORRADOR" && <button className="btn ok" onClick={confirmar} disabled={ocupado}>Confirmar matrícula</button>}
         {puedeEditar && !editando && mat && ["PROMOTORIA", "DIRECCION"].includes(usuario.rol) && <button className="btn" onClick={anular}>Anular matrícula</button>}
       </div>
     </div>
     <div className="contenido">
-      <div className="solo-impresion"><img src="/img/insignia.png" alt="" /><div><h1>Ficha del estudiante · Matrícula 2027</h1><div>I.E.P. María del Perpetuo Socorro</div></div></div>
+      <CabeceraImpresion titulo="Ficha del estudiante · Matrícula 2027" detalle={[f.apellidosNombres, `Código ${codigo}`, `DNI ${f.dni}`]} />
       {msg && <div className={`aviso ${msg.tipo}`} role="status" style={{ marginTop: 0, marginBottom: 14 }}>{msg.texto}{msg.lista && <ul>{msg.lista.map((l) => <li key={l}>{l}</li>)}</ul>}</div>}
-      <div className={`rejilla ${editando ? "" : "ficha-lectura"}`}>
+      <div className={`rejilla ficha-form ${editando ? "" : "ficha-lectura"}`}>
         <div>
           <section className="tarjeta"><h2>A. Datos del estudiante <span className="chip">{{ NUEVO: "Nuevo", ANTIGUO: "Antiguo", REINGRESANTE: "Reingresante" }[f.condicion as string]}</span></h2>
             <div className="cuerpo"><div className="campos">
@@ -227,6 +244,40 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
               </>)}
             </div></section>
         </div>
+      </div>
+      <div className="ficha-impresa">
+        <section><h2>A. Datos del estudiante <span>{{ NUEVO: "Nuevo", ANTIGUO: "Antiguo", REINGRESANTE: "Reingresante" }[f.condicion as string]}</span></h2>
+          <div className="datos">
+            <div><label>Código</label><b>{codigo}</b></div><div><label>DNI</label><b>{f.dni}</b></div><div><label>Fecha de nacimiento</label><b>{f.fechaNacimiento ? f.fechaNacimiento.split("-").reverse().join("/") : "—"}</b></div>
+            <div className="tres"><label>Apellidos y nombres</label><b>{f.apellidosNombres}</b></div>
+            <div><label>Nivel</label><b>{nivelNombre || "—"}</b></div><div><label>Grado</label><b>{gradoNombre || "—"}</b></div><div><label>Aula</label><b>{aulaTexto || "—"}</b></div>
+            <div><label>Vacante reservada (NEE)</label><b>{f.solicitaVacanteReservada ? "Solicitada" : "No"}</b></div>
+            {f.condicion === "ANTIGUO" && <div><label>Deuda 2026</label><b>S/ {Number(f.deuda2026 || 0).toFixed(2)}</b></div>}
+            <div><label>Matrícula 2027</label><b>{mat ? (confirmada ? "Confirmada" : "Borrador") : "Sin matrícula"}</b></div>
+          </div></section>
+        <section><h2>B. Datos del apoderado <span>Principal</span></h2>
+          <div className="datos">
+            <div><label>DNI</label><b>{f.apoderado.dni || "—"}</b></div><div className="dos"><label>Nombres y apellidos</label><b>{f.apoderado.nombres || "—"}</b></div>
+            <div><label>Parentesco</label><b>{f.apoderado.parentesco}</b></div><div><label>Celular</label><b>{f.apoderado.celular || "—"}</b></div><div><label>Correo electrónico</label><b>{f.apoderado.email || "—"}</b></div>
+          </div></section>
+        <section><h2>Estado de pagos 2027 <span>{estadoCuenta ? "Generado" : "Sin generar"}</span></h2>
+          {estadoCuenta ? <>
+            <table><thead><tr><th>Concepto</th><th>Vence</th><th className="num">Base S/</th><th className="num">Desc. S/</th><th className="num">Pagado S/</th><th className="num">Saldo S/</th><th>Estado</th></tr></thead>
+              <tbody>{estadoCuenta.cuotas.map((c: any) => <tr key={c.id}><td>{nombreCuota(c)}</td><td>{c.vencimiento.split("-").reverse().join("/")}</td><td className="num">{Number(c.montoBase).toFixed(2)}</td><td className="num">{Number(c.descuento).toFixed(2)}</td><td className="num">{Number(c.montoPagado).toFixed(2)}</td><td className="num">{saldoCuota(c).toFixed(2)}</td><td className="estado-chip">{estadoPago(c).texto}</td></tr>)}</tbody></table>
+            <div className="totales"><span>Total emitido <b>S/ {estadoCuenta.cuotas.reduce((t: number, c: any) => t + Number(c.montoBase), 0).toFixed(2)}</b></span><span>Pagado <b>S/ {estadoCuenta.cuotas.reduce((t: number, c: any) => t + Number(c.montoPagado), 0).toFixed(2)}</b></span><span>Deuda total <b>S/ {deudaTotal.toFixed(2)}</b></span></div>
+          </> : <div className="datos"><div className="tres"><b>El estado de cuenta se genera al confirmar la matrícula.</b></div></div>}
+        </section>
+        <section><h2>C. Checklist documental {mat && <span>{obligatorios.length - faltan} de {obligatorios.length} obligatorios</span>}</h2>
+          {mat ? <div className="docs">{mat.checklist.map((c: any) => <span key={c.documento} className={c.obligatorio ? "" : "no"}>{c.presente ? "☑" : "☐"} {c.nombre}{c.obligatorio ? "" : " (no requerido)"}</span>)}</div>
+            : <div className="datos"><div className="tres"><b>Sin matrícula registrada.</b></div></div>}
+        </section>
+        <section><h2>D. Vacantes y aforo del aula</h2>
+          {aulaSel ? <div className="datos">
+            <div><label>Aula</label><b>{aulaTexto}</b></div><div><label>Ocupación</label><b>{aulaSel.total} / {aulaSel.aforo} ({pct} %)</b></div><div><label>Vacantes disponibles</label><b>{aulaSel.vacantesDisponibles}</b></div>
+            <div><label>Regulares libres</label><b>{aulaSel.vacantesRegulares}</b></div><div><label>Reservadas libres (Ley N.° 32289)</label><b>{aulaSel.vacantesReservadas}</b></div><div><label>Reserva mínima por aula</label><b>{aulaSel.reserva}</b></div>
+          </div> : <div className="datos"><div className="tres"><b>Sin aula asignada.</b></div></div>}
+        </section>
+        <div className="firmas"><div>Firma del padre, madre o apoderado</div><div>Sello y firma de Secretaría</div></div>
       </div>
     </div>
   </>);

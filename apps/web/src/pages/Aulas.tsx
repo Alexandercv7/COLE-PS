@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Kpi, fecha, ordenGrado, pct } from "../components/ui";
+import { AccionesReporte, CabeceraImpresion } from "../components/Reporte";
+import type { Hoja } from "../lib/xlsx";
 
 export default function Aulas() {
   const [d, setD] = useState<any>(null);
@@ -14,9 +16,12 @@ export default function Aulas() {
     g.aulas.push(a); n.aforo += a.aforo; n.ocupadas += a.total;
   }
   const tipo = d?.parametros.tipoMatriculaHoy ? (d.parametros.tipoMatriculaHoy === "REGULAR" ? "Regular" : "Extemporánea") : "Fuera de plazo";
+  const hojas = (): Hoja[] => !d ? [] : [{ nombre: "Vacantes por aula", columnas: [{ titulo: "Nivel" }, { titulo: "Grado", ancho: 16 }, { titulo: "Aula" }, { titulo: "Sección" }, { titulo: "Aforo", tipo: "entero" }, { titulo: "Matriculados", tipo: "entero" }, { titulo: "% ocupación", tipo: "entero" }, { titulo: "Vacantes disponibles", tipo: "entero", ancho: 20 }, { titulo: "Regulares libres", tipo: "entero", ancho: 16 }, { titulo: "Reservadas libres (Ley 32289)", tipo: "entero", ancho: 28 }],
+    filas: [...d.aulas].sort((x: any, y: any) => ordenGrado(x.grado) - ordenGrado(y.grado) || x.seccion.localeCompare(y.seccion)).map((a: any) => [a.nivel, a.grado, a.codigo, a.seccion, a.aforo, a.total, a.porcentaje, a.aforo - a.total, a.vacantesRegulares, a.vacantesReservadas]) }];
   return (<>
-    <div className="cabecera"><div><h1>Vacantes y Aforo</h1><div className="miga">Inicio › Vacantes · Año lectivo 2027</div></div></div>
+    <div className="cabecera"><div><h1>Vacantes y Aforo</h1><div className="miga">Inicio › Vacantes · Año lectivo 2027</div></div><AccionesReporte archivo="vacantes-aforo" hojas={hojas} deshabilitado={!d} /></div>
     <div className="contenido">
+      <CabeceraImpresion titulo="Vacantes y aforo · Año lectivo 2027" detalle={d && [`Fecha del sistema ${fecha(d.parametros.fechaSistema)}`, `Matrícula ${tipo}`]} />
       {error && <div className="aviso error">{error}</div>}
       {d && (<>
         <div className="kpis con-hero">

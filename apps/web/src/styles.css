@@ -162,16 +162,7 @@ pre.json { background:#f3f5f9; padding:10px; border-radius:4px; overflow:auto; m
 .estado.pagado { background:var(--verde); color:#fff; } .estado.porpagar { background:var(--dorado); color:var(--azul); } .estado.vencido { background:var(--rojo); color:#fff; }
 .total-deuda { display:flex; justify-content:space-between; padding:12px 16px; border-top:2px solid var(--dorado); font-weight:700; color:var(--azul); }
 .total-deuda.alerta span:last-child { color:#b3171c; }
-.solo-impresion { display:none; }
 .filtros .check-filtro { display:flex; align-items:center; gap:8px; min-width:0; font-size:13px; } .filtros .check-filtro input { width:auto; }
-@media print {
-  @page { size:A4; margin:14mm; }
-  body { background:#fff; font-size:12px; }
-  .topbar, .cabecera, .no-imprimir, .btn { display:none !important; }
-  .solo-impresion { display:flex; align-items:center; gap:14px; border-bottom:3px solid var(--azul); padding-bottom:10px; margin-bottom:14px; }
-  .solo-impresion img { height:70px; } .solo-impresion h1 { margin:0; font-size:18px; color:var(--azul); }
-  .rejilla { grid-template-columns: 1fr; } .contenido { padding:0; }
-  .tarjeta { break-inside:avoid; border-color:#999; }
 }
 .usuario > span { max-width:190px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .filtros .check-filtro, .filtros .check-filtro input { min-width:0; }
@@ -335,3 +326,48 @@ tr.proxima td { background:#fffbea; } tr.proxima td:first-child { box-shadow:ins
 .aud-hora { font-variant-numeric:tabular-nums; color:var(--suave); font-size:12.5px; white-space:nowrap; }
 .panel tr.aud-mal td:first-child { box-shadow:inset 3px 0 0 var(--rojo); } .panel tr.aud-den td:first-child { box-shadow:inset 3px 0 0 var(--dorado); }
 .aud-usuario { font-variant-numeric:tabular-nums; }
+
+/* ====== Informes: acciones en pantalla ====== */
+.acciones-reporte { display:flex; flex-wrap:wrap; gap:8px; align-items:center; } .acciones-reporte .btn { display:inline-flex; align-items:center; gap:7px; } .acciones-reporte svg { width:15px; height:15px; flex:none; }
+.aviso-reporte { font-size:12px; color:var(--azul); background:#eef3fb; border:1px solid #d3def2; border-radius:8px; padding:5px 10px; }
+.hoja-cab, .hoja-pie, .ficha-impresa { display:none; }
+
+/* ====== Informes: hoja A4 (Imprimir y Guardar como PDF) ====== */
+@media print {
+  @page { size:A4; margin:0; }
+  * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  html, body { background:#fff !important; }
+  body { font-size:11px; padding:10mm 12mm 6mm; }
+  main { padding:0; }
+  .topbar, .cabecera, .no-imprimir, .barra-filtros, .herramientas, .btn, .acciones-reporte, .aviso-reporte, .seg-filtro, .pildora { display:none !important; }
+  .contenido { padding:0; }
+  .hoja-cab { display:flex; align-items:center; justify-content:space-between; gap:16px; padding-bottom:9px; margin-bottom:12px; border-bottom:3px solid var(--azul); box-shadow:0 3px 0 -1px var(--dorado); }
+  .hoja-marca img { height:17mm; width:auto; display:block; }
+  .hoja-titulo { text-align:right; } .hoja-titulo h1 { margin:0; font-size:17px; color:var(--azul); } .hoja-titulo p { margin:3px 0 0; font-size:10.5px; color:var(--texto); } .hoja-titulo small { display:block; margin-top:3px; font-size:9.5px; color:var(--suave); }
+  .hoja-pie { display:flex; justify-content:space-between; gap:12px; margin-top:8px; padding-top:4px; border-top:1px solid var(--borde); font-size:8.5px; color:var(--suave); break-inside:avoid; }
+  .panel, .tarjeta { border-color:#b7bbd2; box-shadow:none; margin-bottom:10px; }
+  .panel > header { padding:9px 12px 0; } .panel .cuerpo { padding:9px 12px 12px; } .panel h2 { font-size:12.5px; }
+  .paneles { grid-template-columns:1fr; gap:0; } .paneles .panel, .kpi { break-inside:avoid; }
+  .kpis, .kpis.con-hero { grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:8px; margin-bottom:10px; } .kpi { padding:8px 10px; } .kpi .val { font-size:16px; } .kpi.hero { grid-column:1 / -1; } .kpi.hero .val { font-size:22px; }
+  .columnas { flex:none; height:150px; min-height:0; } .panel.estira { display:block; }
+  .fila-grado { padding:5px 0; }
+  table { font-size:10px; } .panel th, .panel td { padding:5px 8px; } .panel table { margin-top:6px; }
+  thead { display:table-header-group; } tr { break-inside:avoid; }
+  .aula-card { break-inside:avoid; } .grado-fila { break-inside:avoid; padding:8px 12px; }
+  .pagos-grid { display:block; } .lateral { display:none; }
+  .ficha-form { display:none !important; }
+  .ficha-impresa { display:block; }
+  a { color:inherit; text-decoration:none; }
+}
+
+/* Ficha impresa */
+.ficha-impresa section { border:1px solid #b7bbd2; border-radius:6px; margin-bottom:10px; break-inside:avoid; overflow:hidden; }
+.ficha-impresa h2 { margin:0; padding:6px 12px; font-size:12px; color:var(--azul); background:#eceef8; border-bottom:2px solid var(--dorado); display:flex; justify-content:space-between; }
+.ficha-impresa .datos { display:grid; grid-template-columns:repeat(3, 1fr); gap:7px 14px; padding:9px 12px; }
+.ficha-impresa .datos .dos { grid-column:span 2; } .ficha-impresa .datos .tres { grid-column:1 / -1; }
+.ficha-impresa .datos label { display:block; font-size:8.5px; color:var(--suave); text-transform:none; } .ficha-impresa .datos b { font-size:11px; font-weight:600; color:var(--texto); }
+.ficha-impresa table { width:100%; font-size:10px; } .ficha-impresa th, .ficha-impresa td { padding:4px 10px; } .ficha-impresa td.num, .ficha-impresa th.num { text-align:right; }
+.ficha-impresa .totales { display:flex; justify-content:flex-end; gap:22px; padding:7px 12px; border-top:2px solid var(--dorado); font-size:10.5px; } .ficha-impresa .totales b { color:var(--azul); }
+.ficha-impresa .docs { display:grid; grid-template-columns:1fr 1fr; gap:3px 16px; padding:9px 12px; font-size:10.5px; } .ficha-impresa .docs span { display:flex; gap:6px; } .ficha-impresa .docs .no { color:var(--suave); }
+.ficha-impresa .firmas { display:grid; grid-template-columns:1fr 1fr; gap:40px; margin-top:34px; padding:0 16px; text-align:center; font-size:10px; color:var(--suave); break-inside:avoid; } .ficha-impresa .firmas div { border-top:1px solid #777; padding-top:4px; }
+.ficha-impresa .estado-chip { font-weight:700; font-size:9px; }

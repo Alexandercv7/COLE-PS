@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type Usuario } from "../api";
 import { IconoBuscar, Kpi, Vacio, fecha, inicialesNombre, money, pct, quitaTildes } from "../components/ui";
+import { AccionesReporte, CabeceraImpresion } from "../components/Reporte";
+import type { Hoja } from "../lib/xlsx";
 const nombreConcepto = (c: any) => (c.concepto === "CUOTA" ? `Cuota ${String(c.numero).padStart(2, "0")}` : c.concepto === "MATRICULA" ? "Matrícula" : "Pack de Módulos");
 
 export default function Pagos({ usuario }: { usuario: Usuario }) {
@@ -99,12 +101,21 @@ export default function Pagos({ usuario }: { usuario: Usuario }) {
     return { base: a.base + Number(c.montoBase), pagado: a.pagado + Number(c.montoPagado), saldo: a.saldo + saldo, descuento: a.descuento + Number(c.descuento) };
   }, { base: 0, pagado: 0, saldo: 0, descuento: 0 });
 
+  const concepto = (v: string, n?: number) => (v === "CUOTA" ? `Cuota ${String(n ?? 0).padStart(2, "0")}` : v === "MATRICULA" ? "Matrícula" : v === "PACK_MODULOS" ? "Pack de Módulos" : v);
+  const hojas = (): Hoja[] => !ec || !seleccion ? [] : [
+    { nombre: "Estado de cuenta", columnas: [{ titulo: "Estudiante", ancho: 34 }, { titulo: "DNI" }, { titulo: "Grado", ancho: 16 }, { titulo: "Aula" }, { titulo: "Concepto", ancho: 18 }, { titulo: "Vencimiento", tipo: "fecha", ancho: 14 }, { titulo: "Monto base", tipo: "moneda" }, { titulo: "Descuento", tipo: "moneda" }, { titulo: "Pagado", tipo: "moneda" }, { titulo: "Saldo", tipo: "moneda" }, { titulo: "Estado" }],
+      filas: ec.cuotas.map((c: any) => { const saldo = Math.max(0, Number(c.montoBase) - Number(c.descuento) - Number(c.montoPagado)); return [seleccion.estudiante, seleccion.dni, seleccion.grado, seleccion.aula, concepto(c.concepto, c.numero), c.vencimiento, Number(c.montoBase), Number(c.descuento), Number(c.montoPagado), saldo, c.estado === "PAGADA" ? "Pagada" : saldo > 0 && c.vencimiento < hoy ? "Vencida" : "Pendiente"]; }) },
+    { nombre: "Historial de pagos", columnas: [{ titulo: "Fecha de operación", tipo: "fecha", ancho: 18 }, { titulo: "Concepto", ancho: 18 }, { titulo: "N.° de operación", ancho: 20 }, { titulo: "Banco" }, { titulo: "Monto", tipo: "moneda" }, { titulo: "Descuento", tipo: "moneda" }, { titulo: "Neto", tipo: "moneda" }, { titulo: "Estado", ancho: 22 }],
+      filas: historial.map((p: any) => [p.fechaOperacion, concepto(p.concepto, p.numero), p.nroOperacion, p.banco ?? "", Number(p.montoPagado), Number(p.descuento), Number(p.montoNeto), p.estado === "VALIDADO" ? "Validado" : "Pendiente de evidencia"]) },
+  ];
   const avance = pct(totales.pagado, totales.base - totales.descuento);
   return (<>
     <div className="cabecera">
       <div><h1>Pagos y Descuentos</h1><div className="miga">Inicio &gt; Pagos y Descuentos &gt; Conciliación de vouchers</div></div>
+      {ec && seleccion && <AccionesReporte archivo={`estado-de-cuenta-${seleccion.dni}`} hojas={hojas} />}
     </div>
     <div className="contenido">
+      <CabeceraImpresion titulo="Estado de cuenta del estudiante · 2027" detalle={seleccion && [seleccion.estudiante, `DNI ${seleccion.dni}`, `${seleccion.grado} · Aula ${seleccion.aula}`, `Matrícula N.° ${seleccion.id}`]} />
       <section className="panel" style={{ overflow: "visible" }}><header><h2>{seleccion ? "Estudiante seleccionado" : "¿De qué estudiante es el pago?"}</h2><small>Solo matrículas confirmadas</small></header><div className="cuerpo">
         {seleccion ? (
           <div className="elegido">
