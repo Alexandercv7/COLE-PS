@@ -36,12 +36,13 @@ estudiantes.get("/", requiereRol(...LECTURA), async (c) => {
   const u = c.get("usuario");
   const q = c.req.query();
   const pagina = Math.max(1, Number(q.pagina ?? 1) || 1);
-  const limite = Math.min(100, Number(q.limite ?? 20) || 20);
+  const limite = Math.min(1000, Number(q.limite ?? 20) || 20);
   const m = schema.matriculas;
   const filtros = [
     eq(schema.estudiantes.activo, true),
     q.q ? or(ilike(schema.estudiantes.apellidosNombres, `%${q.q}%`), ilike(schema.estudiantes.dni, `${q.q}%`), ilike(schema.estudiantes.codigo, `%${q.q}%`)) : undefined,
     q.condicion ? eq(schema.estudiantes.condicion, q.condicion as never) : undefined,
+    q.deuda === "1" ? sql`${schema.estudiantes.deuda2026} > 0` : undefined,
     q.gradoId ? eq(schema.aulas.gradoId, Number(q.gradoId)) : undefined,
     q.aulaId ? eq(schema.aulas.id, Number(q.aulaId)) : undefined,
     u.rol === "DOCENTE" ? eq(schema.aulas.docenteTutorId, u.docenteId ?? -1) : undefined,

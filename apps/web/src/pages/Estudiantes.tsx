@@ -5,6 +5,7 @@ import { IconoBuscar, Vacio, inicialesNombre, money } from "../components/ui";
 import { AccionesReporte, CabeceraImpresion } from "../components/Reporte";
 import type { Hoja } from "../lib/xlsx";
 
+const PASO = 50; // estudiantes por tanda; "Mostrar más" suma otra tanda
 const deuda = (f: any) => Number(f.deuda2026) > 0;
 const CONDICION: Record<string, string> = { NUEVO: "Nuevo", ANTIGUO: "Antiguo", REINGRESANTE: "Reingresante" };
 const CLASE_INI: Record<string, string> = { NUEVO: "nuevo", REINGRESANTE: "reingreso" };
@@ -19,25 +20,29 @@ export default function Estudiantes({ usuario }: { usuario: Usuario }) {
   const [error, setError] = useState("");
   const puedeCrear = ["PROMOTORIA", "DIRECCION", "ADMINISTRACION"].includes(usuario.rol);
 
+  const [limite, setLimite] = useState(PASO);
+  useEffect(() => setLimite(PASO), [q, condicion, soloDeuda]); // al cambiar un filtro se vuelve a la primera tanda
+
   useEffect(() => {
     setCargando(true);
     const t = setTimeout(() => {
-      api("GET", `/api/estudiantes?limite=50&q=${encodeURIComponent(q)}&condicion=${condicion}`).then(setDatos).catch((e) => setError(e.message)).finally(() => setCargando(false));
+      api("GET", `/api/estudiantes?limite=${limite}&q=${encodeURIComponent(q)}&condicion=${condicion}&deuda=${soloDeuda ? 1 : 0}`)
+        .then((r) => { setError(""); setDatos(r); }).catch((e) => setError(e.message)).finally(() => setCargando(false));
     }, 250);
     return () => clearTimeout(t);
-  }, [q, condicion]);
+  }, [q, condicion, soloDeuda, limite]);
 
   async function todos() {
     let pagina = 1; const acum: any[] = [];
     for (;;) {
-      const r = await api("GET", `/api/estudiantes?limite=100&pagina=${pagina}&q=${encodeURIComponent(q)}&condicion=${condicion}`);
+      const r = await api("GET", `/api/estudiantes?limite=100&pagina=${pagina}&q=${encodeURIComponent(q)}&condicion=${condicion}&deuda=${soloDeuda ? 1 : 0}`);
       acum.push(...r.filas); if (acum.length >= r.total || !r.filas.length) break; pagina++;
     }
-    return soloDeuda ? acum.filter(deuda) : acum;
+    return acum;
   }
   const hojas = async (): Promise<Hoja[]> => [{ nombre: "Estudiantes", columnas: [{ titulo: "Código" }, { titulo: "DNI" }, { titulo: "Apellidos y nombres", ancho: 38 }, { titulo: "Condición", ancho: 14 }, { titulo: "Grado", ancho: 16 }, { titulo: "Aula" }, { titulo: "Matrícula 2027", ancho: 16 }, { titulo: "Deuda 2026", tipo: "moneda" }],
     filas: (await todos()).map((f) => [f.codigo, f.dni, f.apellidosNombres, CONDICION[f.condicion], f.grado ?? "", f.aula ?? "", f.estadoMatricula === "CONFIRMADA" ? "Confirmada" : f.estadoMatricula === "BORRADOR" ? "Borrador" : "Sin matrícula", Number(f.deuda2026) || 0]) }];
-  const filas = soloDeuda ? datos.filas.filter(deuda) : datos.filas;
+  const filas = datos.filas;
 
   return (<>
     <div className="cabecera">
@@ -53,7 +58,7 @@ export default function Estudiantes({ usuario }: { usuario: Usuario }) {
           {Object.entries(CONDICION).map(([k, v]) => <button key={k} className={condicion === k ? "on" : ""} onClick={() => setCondicion(condicion === k ? "" : k)}>{v}</button>)}
         </div>
         <button className="pildora" aria-pressed={soloDeuda} onClick={() => setSoloDeuda(!soloDeuda)}>Solo con deuda</button>
-        <span className="pie" style={{ margin: "0 0 0 auto" }} role="status">{cargando ? "Buscando…" : soloDeuda ? `${filas.length} con deuda entre los ${datos.filas.length} mostrados` : `Mostrando ${datos.filas.length} de ${datos.total}`}</span>
+        <span className="pie" style={{ margin: "0 0 0 auto" }} role="status">{cargando ? "Buscando…" : `Mostrando ${datos.filas.length} de ${datos.total}`}</span>
       </div>
       {error && <div className="aviso error">{error}</div>}
       <section className="panel">
@@ -72,6 +77,12 @@ export default function Estudiantes({ usuario }: { usuario: Usuario }) {
               </tr>
             ))}
           </tbody></table>
+        {datos.total > filas.length && (
+          <div className="mas-resultados">
+            <button className="btn" disabled={cargando} onClick={() => setLimite(limite + PASO)}>{cargando ? "Cargando…" : `Mostrar ${Math.min(PASO, datos.total - filas.length)} más`}</button>
+            <button className="btn" disabled={cargando} onClick={() => setLimite(Math.max(datos.total, PASO))}>Mostrar todos ({datos.total})</button>
+          </div>
+        )}
         {!filas.length && !cargando && <Vacio bien={false} titulo="No hay estudiantes que coincidan" texto="Pruebe con otro nombre, DNI o código, o quite los filtros." />}
       </section>
     </div>

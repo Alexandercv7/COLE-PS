@@ -72,10 +72,12 @@ Cada usuario cambia su clave temporal al primer ingreso. Los DNI `2000000X` y `3
 
 Sirven para probar la aplicación con información abundante **sin ensuciar la base de producción**, que queda en cero. Todo es inventado: DNI con prefijos 97, 98 y 99, nombres y correos de ejemplo.
 
-1. En su computadora, dentro de `apps/api`: `npm run db:sql-neon-prueba`. Crea en `neon-sql/` los archivos `3_prueba_01_de_04.sql` a `3_prueba_04_de_04.sql` (unos 300 KB cada uno).
+1. En su computadora, dentro de `apps/api`: `npm run db:sql-neon-prueba`. Crea en `neon-sql/` los archivos `3_prueba_01_de_04.sql` a `3_prueba_04_de_04.sql` (unos 300 KB cada uno) y `4_complemento_01_de_01.sql`.
 2. En Neon: **Branches → Create branch** (por ejemplo `prueba`), copiada de `main`. La rama hereda las tablas y los usuarios.
 3. En el **SQL Editor**, con la rama `prueba` seleccionada, ejecute los 4 archivos **en orden**, uno por uno.
 4. Para probar, cambie el secreto `DATABASE_URL` del Worker a la cadena de conexión de la rama `prueba` (`npx wrangler secret put DATABASE_URL`). Para volver a producción, cargue de nuevo la cadena de `main`.
+
+Después de los 4 archivos `3_prueba_*`, ejecute también `4_complemento_01_de_01.sql`: matricula en 2027 (grado siguiente) a los alumnos de 2026 sin deuda y crea un usuario Docente por cada docente de prueba. `npm run db:sql-neon-prueba` imprime una sola vez sus claves temporales. Quien ya cargó los `3_prueba_*` ejecuta solo el complemento.
 
 Contenido: 10 docentes nuevos (Willy Soto tutorea 1.° Primaria), 150 alumnos, 247 matrículas (117 en 2025 y 130 en 2026), cuotas, pagos y descuentos, y algunas deudas 2026. La matrícula 2027 queda vacía para operarla. Los datos se marcan con el lote `DATOS_PRUEBA_2025_2026`.
 

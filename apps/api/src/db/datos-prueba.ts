@@ -6,6 +6,7 @@
  */
 import { eq } from "drizzle-orm";
 import { schema, type Db } from "./client";
+import { claveTemporal, hashPassword } from "../lib/security";
 import { documentosObligatorios, generarEstadoCuenta, MONTO_MATRICULA, ultimoDiaDelMes } from "../lib/rules";
 
 export const HOY_PRUEBA = "2026-11-28";
@@ -277,4 +278,63 @@ export async function sembrarDatosPrueba(db: Db, semilla = 2026): Promise<Resume
     await db.update(schema.estudiantes).set({ deuda2026: money(monto) }).where(eq(schema.estudiantes.id, idEst.get(idx)!));
   }
   return { docentes: docs.length, alumnos: alumnos.length, matriculas: nMat, cuotas: nCuotas, pagos: nPagos, descuentos: nDesc };
+}
+
+export interface ResumenComplemento {
+  matriculas2027: number; sinMatricularPorDeuda: number; egresados: number;
+  usuariosDocente: { dni: string; nombres: string; clave: string }[];
+}
+
+/**
+ * Segunda etapa (sobre sembrarDatosPrueba): matrícula 2027 anticipada y usuarios Docente.
+ *  - Los alumnos de 2026 sin deuda pasan al grado siguiente (aula confirmada, estado de cuenta 2027 pendiente).
+ *  - Los de 6.° egresan; los que tienen deuda 2026 quedan sin matricular (la deuda bloquea la ratificación).
+ *  - Cada docente de prueba recibe un usuario con clave temporal aleatoria (debe cambiarla al ingresar).
+ */
+export async function completarDatosPrueba(db: Db, semilla = 2027): Promise<ResumenComplemento> {
+  const rnd = prng(semilla);
+  const aulas = await db.select().from(schema.aulas);
+  const aulaPorCodigo = new Map(aulas.map((a) => [a.codigo, a]));
+  const [admin] = await db.select().from(schema.usuarios).where(eq(schema.usuarios.dni, "20000004"));
+
+  const origen = await db.select({
+    estudianteId: schema.matriculas.estudianteId, codigo: schema.aulas.codigo, deuda: schema.estudiantes.deuda2026,
+    reservada: schema.estudiantes.solicitaVacanteReservada,
+  }).from(schema.matriculas)
+    .innerJoin(schema.aulas, eq(schema.aulas.id, schema.matriculas.aulaId))
+    .innerJoin(schema.estudiantes, eq(schema.estudiantes.id, schema.matriculas.estudianteId))
+    .where(eq(schema.matriculas.anio, 2026));
+
+  let hechas = 0, conDeuda = 0, egresados = 0;
+  for (const o of origen.sort((a, b) => a.estudianteId - b.estudianteId)) {
+    const g = CODIGOS_AULA.indexOf(o.codigo);
+    if (g === 8) { egresados++; continue; }
+    if (Number(o.deuda) > 0) { conDeuda++; continue; }
+    const destino = aulaPorCodigo.get(CODIGOS_AULA[g + 1]!)!;
+    const fecha = `2026-11-${p2(16 + Math.floor(rnd() * 13))}`;
+    const [mat] = await db.insert(schema.matriculas).values({
+      estudianteId: o.estudianteId, anio: 2027, aulaId: destino.id, tipo: "REGULAR", estado: "CONFIRMADA",
+      vacanteReservada: o.reservada, procedeOtraIe: false, fechaConfirmacion: fecha,
+      creadoPor: admin?.id ?? null, creadoEn: new Date(`${fecha}T15:00:00Z`),
+    }).returning();
+    await db.insert(schema.matriculaDocumentos).values(documentosObligatorios({
+      condicion: "ANTIGUO", procedeOtraIe: false, solicitaVacanteReservada: o.reservada,
+    }).map((documento) => ({ matriculaId: mat!.id, documento, presente: true })));
+    await db.insert(schema.cuotas).values(generarEstadoCuenta("REGULAR", 2027).map((i) => ({
+      matriculaId: mat!.id, concepto: i.concepto, numero: i.numero, vencimiento: i.vencimiento, montoBase: money(i.montoBase),
+    })));
+    hechas++;
+  }
+
+  const usuariosDocente: ResumenComplemento["usuariosDocente"] = [];
+  const docentes = (await db.select().from(schema.docentes)).filter((d) => d.dni.startsWith("97")).sort((a, b) => a.id - b.id);
+  for (const d of docentes) {
+    const clave = claveTemporal();
+    await db.insert(schema.usuarios).values({
+      dni: d.dni, nombres: d.nombres, email: d.email, rol: "DOCENTE", docenteId: d.id,
+      passwordHash: await hashPassword(clave), debeCambiarClave: true, creadoEn: new Date(`${HOY_PRUEBA}T12:00:00Z`),
+    });
+    usuariosDocente.push({ dni: d.dni, nombres: d.nombres, clave });
+  }
+  return { matriculas2027: hechas, sinMatricularPorDeuda: conDeuda, egresados, usuariosDocente };
 }

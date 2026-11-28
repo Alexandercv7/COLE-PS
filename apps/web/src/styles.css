@@ -370,3 +370,5 @@ tr.proxima td { background:#fffbea; } tr.proxima td:first-child { box-shadow:ins
 .ficha-impresa .docs { display:grid; grid-template-columns:1fr 1fr; gap:3px 16px; padding:9px 12px; font-size:10.5px; } .ficha-impresa .docs span { display:flex; gap:6px; } .ficha-impresa .docs .no { color:var(--suave); }
 .ficha-impresa .firmas { display:grid; grid-template-columns:1fr 1fr; gap:40px; margin-top:34px; padding:0 16px; text-align:center; font-size:10px; color:var(--suave); break-inside:avoid; } .ficha-impresa .firmas div { border-top:1px solid #777; padding-top:4px; }
 .ficha-impresa .estado-chip { font-weight:700; font-size:9px; }
+
+.mas-resultados { display: flex; gap: 10px; justify-content: center; padding: 16px; border-top: 1px solid var(--borde); background: #fafbff; }
