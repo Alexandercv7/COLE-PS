@@ -27,7 +27,7 @@ export function crearApp(obtenerConexion: (env: Env) => Promise<Conexion>, opts:
   app.use("*", secureHeaders());
   app.use("/api/*", async (c, next) => {
     const permitido = (c.env.CORS_ORIGIN ?? "*").split(",").map((s) => s.trim());
-    return cors({ origin: permitido.includes("*") ? "*" : permitido, allowHeaders: ["Content-Type", "Authorization"], allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"] })(c, next);
+    return cors({ origin: permitido.includes("*") ? "*" : permitido, allowHeaders: ["Content-Type", "Authorization"], allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] })(c, next);
   });
 
   app.get("/api/salud", (c) => c.json({ ok: true, servicio: "sgp-mps-2027", entorno: c.env.ENVIRONMENT ?? "development" }));
