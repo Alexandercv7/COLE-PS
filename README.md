@@ -7,7 +7,7 @@ Sistema de Gestión de Pagos de la I.E.P. «María del Perpetuo Socorro» (Grupo
 ## Estructura
 
 ```
-apps/api    API (Hono + TypeScript + Drizzle ORM). Corre en Node (local/VPS) y en Cloudflare Workers.
+apps/api    API (Hono + TypeScript + Drizzle ORM). Corre en Node  (local/VPS) y en Cloudflare Workers.
 apps/web    Interfaz (React + TypeScript + Vite). Se publica en Cloudflare Pages.
 docs        Guías: uso local, despliegue, avance del sprint, notas de diseño.
 ```
