@@ -518,3 +518,27 @@ describe("Permisos por rol (menús y datos)", () => {
     expect(cat.grados).toHaveLength(1);
   });
 });
+
+describe("Edición de usuarios", () => {
+  it("permite corregir DNI, nombres y correo, y mantiene al docente vinculado", async () => {
+    const nuevo = await t.llamar("POST", "/api/usuarios", direccion, { dni: "72000001", nombres: "Pérez Soto Ana", rol: "DOCENTE" });
+    expect(nuevo.status).toBe(201);
+    const id = nuevo.body.usuario.id;
+    const r = await t.llamar("PATCH", `/api/usuarios/${id}`, direccion, { dni: "72000002", nombres: "Pérez Soto Ana María", email: "ana@mps.pe" });
+    expect(r.status).toBe(200);
+    expect(r.body.usuario).toMatchObject({ dni: "72000002", nombres: "PÉREZ SOTO ANA MARÍA", email: "ana@mps.pe" });
+    const [doc] = await t.conexion.db.select().from(t.schema.docentes).where((await import("drizzle-orm")).eq(t.schema.docentes.dni, "72000002"));
+    expect(doc?.nombres).toBe("PÉREZ SOTO ANA MARÍA");
+    expect((await t.login("72000002", "DOCENTE", nuevo.body.claveTemporal)).status).toBe(200);
+  });
+  it("rechaza un DNI repetido o inválido y el cambio de su propio DNI", async () => {
+    const lista = (await t.llamar("GET", "/api/usuarios", direccion)).body.filas as { id: number; dni: string }[];
+    const u = lista.find((x) => x.dni === "72000002")!;
+    expect((await t.llamar("PATCH", `/api/usuarios/${u.id}`, direccion, { dni: "10000003" })).status).toBe(409);
+    expect((await t.llamar("PATCH", `/api/usuarios/${u.id}`, direccion, { dni: "123" })).status).toBe(400);
+    const prom = await t.token("10000001", "PROMOTORIA");
+    const yo = lista.find((x) => x.dni === "10000001")!;
+    expect((await t.llamar("PATCH", `/api/usuarios/${yo.id}`, prom, { dni: "73000000" })).status).toBe(400);
+    expect((await t.llamar("PATCH", `/api/usuarios/${yo.id}`, prom, { nombres: "Promotoría Editada Nombre" })).status).toBe(200);
+  });
+});

@@ -16,6 +16,7 @@ export default function Usuarios({ usuario }: { usuario: Usuario }) {
   const [asignables, setAsignables] = useState<Rol[]>([]);
   const [f, setF] = useState(vacio);
   const [abierto, setAbierto] = useState(false);
+  const [editId, setEditId] = useState<number | null>(null); // usuario en edición (null = alta)
   const [msg, setMsg] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [clave, setClave] = useState<{ nombre: string; valor: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -33,9 +34,24 @@ export default function Usuarios({ usuario }: { usuario: Usuario }) {
     setOcupado(true); setMsg(null);
     try { await fn(); await cargar(); } catch (e: any) { setMsg({ tipo: "error", texto: e.message }); } finally { setOcupado(false); }
   }
-  const crear = (e: FormEvent) => { e.preventDefault(); return ejecutar(async () => {
+  const nuevo = () => { setEditId(null); setF({ ...vacio, rol: asignables[0] ?? vacio.rol }); setMsg(null); setAbierto(!abierto || editId !== null); };
+  const editar = (u: Fila) => { setEditId(u.id); setF({ dni: u.dni, nombres: u.nombres, email: u.email ?? "", rol: u.rol, clave: "" }); setMsg(null); setAbierto(true); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const cancelar = () => { setAbierto(false); setEditId(null); setF({ ...vacio, rol: asignables[0] ?? vacio.rol }); };
+  const guardar = (e: FormEvent) => { e.preventDefault(); return ejecutar(async () => {
     if (!/^\d{8}$/.test(f.dni)) throw new Error("El DNI debe tener 8 dígitos.");
     if (f.nombres.trim().length < 5) throw new Error("Ingrese apellidos y nombres completos.");
+    if (editId !== null) {
+      const orig = filas.find((x) => x.id === editId)!;
+      const cambios: Record<string, unknown> = {};
+      if (f.dni !== orig.dni) cambios.dni = f.dni;
+      if (f.nombres.trim().toUpperCase() !== orig.nombres) cambios.nombres = f.nombres.trim();
+      if (f.email.trim() !== (orig.email ?? "")) cambios.email = f.email.trim();
+      if (f.rol !== orig.rol) cambios.rol = f.rol;
+      if (!Object.keys(cambios).length) throw new Error("No hay cambios para guardar.");
+      await api("PATCH", `/api/usuarios/${editId}`, cambios);
+      cancelar(); setMsg({ tipo: "ok", texto: `Datos de ${f.nombres.trim().toUpperCase()} actualizados.` });
+      return;
+    }
     const r = await api("POST", "/api/usuarios", { dni: f.dni, nombres: f.nombres, email: f.email, rol: f.rol, clave: f.clave || undefined });
     setClave({ nombre: r.usuario.nombres, valor: r.claveTemporal }); setF({ ...vacio, rol: asignables[0] ?? vacio.rol }); setAbierto(false);
     setMsg({ tipo: "ok", texto: "Usuario creado." });
@@ -60,17 +76,17 @@ export default function Usuarios({ usuario }: { usuario: Usuario }) {
 
   return (<>
     <div className="cabecera"><div><h1>Usuarios y roles</h1><div className="miga">Inicio › Usuarios y roles · Quién puede ingresar y con qué perfil</div></div>
-      <div className="acciones"><button className="btn primario" onClick={() => setAbierto(!abierto)}>{abierto ? "Cancelar" : "Nuevo usuario"}</button></div></div>
+      <div className="acciones"><button className="btn primario" onClick={() => (abierto ? cancelar() : nuevo())}>{abierto ? "Cancelar" : "Nuevo usuario"}</button></div></div>
     <div className="contenido">
       {msg && <div className={`aviso ${msg.tipo}`} role={msg.tipo === "error" ? "alert" : "status"}>{msg.texto}</div>}
       {clave && <div className="aviso info">Clave temporal de <strong>{clave.nombre}</strong>: <span className="clave-temporal">{clave.valor}</span><br />Entréguela en persona. No volverá a mostrarse. La persona deberá cambiarla en su primer ingreso. <button className="btn" onClick={() => setClave(null)}>Entendido</button></div>}
-      {abierto && <form className="tarjeta" onSubmit={crear}><h2>Nuevo usuario</h2><div className="form-usuario">
-        <div className="campo"><label htmlFor="u-dni">DNI</label><input id="u-dni" inputMode="numeric" maxLength={8} value={f.dni} onChange={(e) => setF({ ...f, dni: e.target.value.replace(/\D/g, "") })} /></div>
+      {abierto && <form className="tarjeta" onSubmit={guardar}><h2>{editId !== null ? "Editar usuario" : "Nuevo usuario"}</h2><div className="form-usuario">
+        <div className="campo"><label htmlFor="u-dni">DNI</label><input id="u-dni" inputMode="numeric" maxLength={8} value={f.dni} disabled={editId === usuario.id} title={editId === usuario.id ? "No puede cambiar su propio DNI" : undefined} onChange={(e) => setF({ ...f, dni: e.target.value.replace(/\D/g, "") })} /></div>
         <div className="campo"><label htmlFor="u-nom">Apellidos y nombres</label><input id="u-nom" value={f.nombres} onChange={(e) => setF({ ...f, nombres: e.target.value })} /></div>
         <div className="campo"><label htmlFor="u-mail">Correo (opcional)</label><input id="u-mail" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
-        <div className="campo"><label htmlFor="u-rol">Rol</label><select id="u-rol" value={f.rol} onChange={(e) => setF({ ...f, rol: e.target.value as Rol })}>{asignables.map((r) => <option key={r} value={r}>{etiqueta(r)}</option>)}</select></div>
-        <div className="campo"><label htmlFor="u-clave">Clave temporal (opcional)</label><input id="u-clave" autoComplete="off" placeholder="Vacío = automática" value={f.clave} onChange={(e) => setF({ ...f, clave: e.target.value })} /></div>
-        <button className="btn primario" disabled={ocupado}>Crear usuario</button></div></form>}
+        <div className="campo"><label htmlFor="u-rol">Rol</label><select id="u-rol" value={f.rol} disabled={editId === usuario.id} onChange={(e) => setF({ ...f, rol: e.target.value as Rol })}>{asignables.map((r) => <option key={r} value={r}>{etiqueta(r)}</option>)}</select></div>
+        {editId === null && <div className="campo"><label htmlFor="u-clave">Clave temporal (opcional)</label><input id="u-clave" autoComplete="off" placeholder="Vacío = automática" value={f.clave} onChange={(e) => setF({ ...f, clave: e.target.value })} /></div>}
+        <button className="btn primario" disabled={ocupado}>{editId !== null ? "Guardar cambios" : "Crear usuario"}</button>{editId !== null && <button type="button" className="btn" onClick={cancelar} disabled={ocupado}>Cancelar</button>}</div></form>}
 
       <div className="usr-resumen" aria-label="Resumen de usuarios">
         <div><b>{resumen.total}</b><span>Usuarios</span></div>
@@ -100,6 +116,7 @@ export default function Usuarios({ usuario }: { usuario: Usuario }) {
                   : <span className="usr-rol-fijo" title={PERMISOS[u.rol]}><i className={`punto ${u.rol}`} />{etiqueta(u.rol)}</span>}</td>
                 <td>{!u.activo ? <span className="chip rojo">Inactivo</span> : u.bloqueado ? <span className="chip naranja">Bloqueado</span> : u.debeCambiarClave ? <span className="chip naranja" title="Debe crear su clave personal en el primer ingreso">Clave temporal</span> : <span className="chip verde">Activo</span>}</td>
                 <td className="der">{gestionable ? <div className="usr-acciones">
+                  <button disabled={ocupado} onClick={() => editar(u)}>Editar</button>
                   <button disabled={ocupado} onClick={() => restablecer(u)}>Restablecer clave</button>
                   {!propio && <button className={u.activo ? "peligro" : ""} disabled={ocupado} onClick={() => alternar(u)}>{u.activo ? "Desactivar" : "Activar"}</button>}</div>
                   : <span className="usr-solo">Solo Promotoría</span>}</td></tr>); })}
