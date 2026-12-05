@@ -34,7 +34,10 @@ async function cuotasConEstudiante(db: Db) {
 deudas.get("/", async (c) => {
   const db = c.get("db");
   const q = c.req.query();
-  const fechaCorte = q.fechaCorte ?? fechaSistema(c.env);
+  const fechaCorte = q.fechaFin ?? q.fechaCorte ?? fechaSistema(c.env); // fin del periodo
+  const fechaInicio = q.fechaInicio || null; // sin inicio = todas las cuotas vencidas
+  if ((fechaInicio && !/^\d{4}-\d{2}-\d{2}$/.test(fechaInicio)) || !/^\d{4}-\d{2}-\d{2}$/.test(fechaCorte)) return c.json({ error: "Fecha no válida." }, 400);
+  if (fechaInicio && fechaInicio > fechaCorte) return c.json({ error: "La fecha de inicio no puede ser posterior a la fecha de fin." }, 400);
   const filasBase = await cuotasConEstudiante(db);
 
   const filas = filasBase
@@ -43,7 +46,7 @@ deudas.get("/", async (c) => {
       const dias = diasEntre(f.vencimiento, fechaCorte);
       return { ...f, montoBase: n(f.montoBase), descuento: n(f.descuento), montoPagado: n(f.montoPagado), saldo, diasAtraso: dias, tramo: tramo(dias) };
     })
-    .filter((f) => f.estado !== "PAGADA" && f.saldo > 0 && f.vencimiento < fechaCorte)
+    .filter((f) => f.estado !== "PAGADA" && f.saldo > 0 && f.vencimiento < fechaCorte && (!fechaInicio || f.vencimiento >= fechaInicio))
     .filter((f) => (q.gradoId ? f.gradoId === Number(q.gradoId) : true))
     .filter((f) => (q.aulaId ? f.aulaId === Number(q.aulaId) : true))
     .filter((f) => (q.tramo ? f.tramo === q.tramo : true))
@@ -62,7 +65,7 @@ deudas.get("/", async (c) => {
   const promedioDias = filas.length ? Math.round(filas.reduce((s, f) => s + f.diasAtraso, 0) / filas.length) : 0;
 
   return c.json({
-    fechaCorte,
+    fechaCorte, fechaInicio, fechaFin: fechaCorte,
     resumen: { totalVencido, cuotasVencidas: filas.length, estudiantes, promedioDias, porTramo, porGrado },
     filas,
   });
