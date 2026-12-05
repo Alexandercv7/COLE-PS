@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
+import { puedeVer, rutaInicial } from "./permisos";
 import type { Rol, Usuario } from "./api";
 
 const Icono = ({ children }: { children: ReactNode }) => (
@@ -51,7 +52,8 @@ export default function Layout({ usuario, onSalir }: { usuario: Usuario; onSalir
   const { pathname } = useLocation();
   const iniciales = usuario.nombres.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ ]/g, "").split(/\s+/).filter(Boolean).map((p) => p[0]).slice(0, 2).join("");
   const puedeConfigurarIA = ["DIRECCION", "PROMOTORIA"].includes(usuario.rol);
-  const admin = ADMINISTRACION.filter((m) => !m.roles || m.roles.includes(usuario.rol));
+  const principales = PRINCIPALES.filter((m) => puedeVer(usuario.rol, m.ruta));
+  const admin = ADMINISTRACION.filter((m) => puedeVer(usuario.rol, m.ruta));
   const enAdmin = admin.some((m) => pathname.startsWith(m.ruta));
 
   // La barra se compacta y proyecta sombra al desplazarse.
@@ -97,11 +99,11 @@ export default function Layout({ usuario, onSalir }: { usuario: Usuario; onSalir
         <button className="hamburguesa" onClick={() => setMovilAbierto((v) => !v)} aria-expanded={movilAbierto} aria-controls="menu-movil" aria-label={movilAbierto ? "Cerrar menú" : "Abrir menú"}>
           {ICONOS[movilAbierto ? "cerrar" : "menu"]}
         </button>
-        <Link to="/dashboard" className="marca" aria-label="SGP-MPS 2027, ir al inicio">
+        <Link to={rutaInicial(usuario.rol)} className="marca" aria-label="SGP-MPS 2027, ir al inicio">
           <img src="/img/insignia.png" alt="" /><div><strong>SGP-MPS 2027</strong><small>María del Perpetuo Socorro</small></div>
         </Link>
         <nav ref={navRef} aria-label="Módulos">
-          {PRINCIPALES.map(enlace)}
+          {principales.map(enlace)}
           {!!admin.length && (
             <div className="grupo-admin" ref={adminRef}>
               <button className={`${enAdmin ? "activo " : ""}${adminAbierto ? "abierto" : ""}`} onClick={() => setAdminAbierto((v) => !v)} aria-haspopup="menu" aria-expanded={adminAbierto}>
@@ -133,12 +135,12 @@ export default function Layout({ usuario, onSalir }: { usuario: Usuario; onSalir
           </div>
         </div>
         {movilAbierto && <nav id="menu-movil" className="menu-movil" aria-label="Módulos">
-          {PRINCIPALES.map(enlace)}
+          {principales.map(enlace)}
           {!!admin.length && <p>Administración</p>}
           {admin.map(enlace)}
         </nav>}
       </header>
-      <main><Outlet /></main>
+      <main>{puedeVer(usuario.rol, pathname) ? <Outlet /> : <Navigate to={rutaInicial(usuario.rol)} replace />}</main>
     </div>
   );
 }

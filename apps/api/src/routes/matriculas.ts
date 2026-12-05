@@ -11,7 +11,7 @@ import {
   generarEstadoCuenta, totalEstadoCuenta, totalPensiones,
 } from "../lib/rules";
 import type { Documento } from "../db/schema";
-import { GESTION, LECTURA, ipDe, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
+import { GESTION, LECTURA_FINANZAS, SOLO_DIRECCION, ipDe, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
 
 export const matriculas = new Hono<AppEnv>();
 matriculas.use("*", requiereSesion);
@@ -40,7 +40,7 @@ async function evaluar(db: Pick<Db, "select">, id: number, fecha: string) {
   };
 }
 
-matriculas.get("/", requiereRol(...LECTURA), async (c) => {
+matriculas.get("/", requiereRol(...LECTURA_FINANZAS), async (c) => {
   const q = c.req.query();
   const filas = await c.get("db").select({
     id: schema.matriculas.id, estado: schema.matriculas.estado, tipo: schema.matriculas.tipo,
@@ -85,7 +85,7 @@ matriculas.post("/", requiereRol(...GESTION), zValidator("json", z.object({
   return c.json({ id }, 201);
 });
 
-matriculas.get("/:id", requiereRol(...LECTURA), async (c) => {
+matriculas.get("/:id", requiereRol(...LECTURA_FINANZAS), async (c) => {
   const r = await evaluar(c.get("db"), Number(c.req.param("id")), fechaSistema(c.env));
   if (!r) return c.json({ error: "Matrícula no encontrada." }, 404);
   const cuotas = await c.get("db").select().from(schema.cuotas).where(eq(schema.cuotas.matriculaId, r.m.id));
@@ -156,7 +156,7 @@ matriculas.post("/:id/confirmar", requiereRol(...GESTION), async (c) => {
   return c.json({ id, estado: "CONFIRMADA", tipo, vacanteReservada: r.vacanteReservada });
 });
 
-matriculas.post("/:id/anular", requiereRol("PROMOTORIA", "DIRECCION"), zValidator("json", z.object({ motivo: z.string().trim().min(5) })), async (c) => {
+matriculas.post("/:id/anular", requiereRol(...SOLO_DIRECCION), zValidator("json", z.object({ motivo: z.string().trim().min(5) })), async (c) => {
   const db = c.get("db");
   const u = c.get("usuario");
   const id = Number(c.req.param("id"));
@@ -169,7 +169,7 @@ matriculas.post("/:id/anular", requiereRol("PROMOTORIA", "DIRECCION"), zValidato
 });
 
 /** REQ-07: estado de cuenta anual del estudiante. */
-matriculas.get("/:id/estado-cuenta", requiereRol(...LECTURA), async (c) => {
+matriculas.get("/:id/estado-cuenta", requiereRol(...LECTURA_FINANZAS), async (c) => {
   const id = Number(c.req.param("id"));
   const db = c.get("db");
   const [m] = await db.select().from(schema.matriculas).where(eq(schema.matriculas.id, id)).limit(1);

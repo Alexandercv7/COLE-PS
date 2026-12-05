@@ -2,10 +2,10 @@ import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { schema, type Db } from "../db/client";
 import { fechaSistema } from "../lib/env";
-import { LECTURA, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
+import { LECTURA_FINANZAS, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
 
 export const deudas = new Hono<AppEnv>();
-deudas.use("*", requiereSesion, requiereRol(...LECTURA));
+deudas.use("*", requiereSesion, requiereRol(...LECTURA_FINANZAS));
 
 const n = (v: string | number | null | undefined) => Number(v ?? 0);
 const r2 = (v: number) => Math.round(v * 100) / 100;

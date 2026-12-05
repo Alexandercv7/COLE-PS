@@ -19,7 +19,7 @@ export default function Pagos({ usuario }: { usuario: Usuario }) {
   const [buscar, setBuscar] = useState("");
   const [abierto, setAbierto] = useState(false);
   const [indice, setIndice] = useState(0);
-  const puedeGestionar = ["PROMOTORIA", "DIRECCION", "ADMINISTRACION"].includes(usuario.rol);
+  const puedeGestionar = ["DIRECCION", "ADMINISTRACION"].includes(usuario.rol);
 
   useEffect(() => {
     api("GET", "/api/catalogo").then((c) => {

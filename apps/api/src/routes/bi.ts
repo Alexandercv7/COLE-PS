@@ -3,10 +3,10 @@ import { and, eq } from "drizzle-orm";
 import { schema, type Db } from "../db/client";
 import { fechaSistema } from "../lib/env";
 import { ANIO_LECTIVO } from "../lib/rules";
-import { LECTURA, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
+import { LECTURA_BI_IA, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
 
 export const bi = new Hono<AppEnv>();
-bi.use("*", requiereSesion, requiereRol(...LECTURA));
+bi.use("*", requiereSesion, requiereRol(...LECTURA_BI_IA));
 
 const n = (v: string | number | null | undefined) => Number(v ?? 0);
 const r2 = (v: number) => Math.round(v * 100) / 100;

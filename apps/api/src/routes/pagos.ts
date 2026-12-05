@@ -5,7 +5,7 @@ import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { schema } from "../db/client";
 import { auditar } from "../lib/audit";
 import { calcularDescuento } from "../lib/rules";
-import { GESTION, LECTURA, ipDe, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
+import { GESTION, LECTURA_FINANZAS, ipDe, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
 
 export const pagos = new Hono<AppEnv>();
 pagos.use("*", requiereSesion);
@@ -26,7 +26,7 @@ const n = (v: string | number | null | undefined) => Number(v ?? 0);
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 /** REQ-11: historial de pagos con estudiante, concepto y estado. */
-pagos.get("/", requiereRol(...LECTURA), async (c) => {
+pagos.get("/", requiereRol(...LECTURA_FINANZAS), async (c) => {
   const db = c.get("db");
   const q = c.req.query();
   const filtros = [
@@ -58,7 +58,7 @@ pagos.get("/", requiereRol(...LECTURA), async (c) => {
 });
 
 /** Comprobante interno (REQ-11). */
-pagos.get("/:id", requiereRol(...LECTURA), async (c) => {
+pagos.get("/:id", requiereRol(...LECTURA_FINANZAS), async (c) => {
   const db = c.get("db");
   const id = Number(c.req.param("id"));
   const [fila] = await db.select({
@@ -81,7 +81,7 @@ pagos.get("/:id", requiereRol(...LECTURA), async (c) => {
 });
 
 /** Vista previa del descuento y del neto esperado antes de conciliar. */
-pagos.post("/simular", requiereRol(...LECTURA), zValidator("json", z.object({
+pagos.post("/simular", requiereRol(...LECTURA_FINANZAS), zValidator("json", z.object({
   cuotaId: z.number().int().positive(),
   fechaOperacion: fecha,
   hermanos: z.number().int().min(1).max(10).default(1),

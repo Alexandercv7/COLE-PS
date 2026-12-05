@@ -38,4 +38,13 @@ export const requiereRol = (...roles: Rol[]) =>
   });
 
 export const LECTURA: Rol[] = ["PROMOTORIA", "DIRECCION", "ADMINISTRACION", "DOCENTE", "SOPORTE"];
-export const GESTION: Rol[] = ["PROMOTORIA", "DIRECCION", "ADMINISTRACION"];
+/** Quien registra y modifica (matrícula, estudiantes, pagos). Promotoría es solo lectura (SRS §5). */
+export const GESTION: Rol[] = ["DIRECCION", "ADMINISTRACION"];
+/** Nómina de estudiantes: el Docente ve solo la de sus aulas; Soporte no accede a datos de alumnos. */
+export const LECTURA_ESTUDIANTES: Rol[] = ["PROMOTORIA", "DIRECCION", "ADMINISTRACION", "DOCENTE"];
+/** Matrículas, pagos y deudas: sin Docente ni Soporte. */
+export const LECTURA_FINANZAS: Rol[] = ["PROMOTORIA", "DIRECCION", "ADMINISTRACION"];
+/** Dashboard BI y Asistente de IA. */
+export const LECTURA_BI_IA: Rol[] = ["PROMOTORIA", "DIRECCION"];
+/** Usuarios, estructura académica y anulaciones: solo la Dirección. */
+export const SOLO_DIRECCION: Rol[] = ["DIRECCION"];
