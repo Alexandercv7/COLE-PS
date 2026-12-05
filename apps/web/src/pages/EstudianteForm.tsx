@@ -218,7 +218,7 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
             </>)}
           </section>)}
 
-          <section className="tarjeta"><h2>C. Checklist documental {mat && <span className="chip naranja" style={faltan === 0 ? { background: "#e2f0d9", color: "#38761d" } : undefined}>{obligatorios.length - faltan} de {obligatorios.length}</span>}</h2>
+          {!esDocente && (<section className="tarjeta"><h2>C. Checklist documental {mat && <span className="chip naranja" style={faltan === 0 ? { background: "#e2f0d9", color: "#38761d" } : undefined}>{obligatorios.length - faltan} de {obligatorios.length}</span>}</h2>
             <div className="cuerpo">
               {!mat && <div className="aviso info" style={{ marginTop: 0 }}>Guarde el estudiante con su aula para habilitar el checklist.</div>}
               {mat && (<>
@@ -235,9 +235,9 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
                   <div className="aviso error">Otros impedimentos:<ul>{mat.bloqueos.filter((b: any) => b.codigo !== "DOCUMENTOS_FALTANTES").map((b: any) => <li key={b.codigo}>{b.mensaje}</li>)}</ul></div>}
                 {confirmada && <div className="aviso ok">Matrícula {mat.matricula.tipo === "EXTEMPORANEA" ? "extemporánea " : ""}confirmada el {mat.matricula.fechaConfirmacion.split("-").reverse().join("/")}.</div>}
               </>)}
-            </div></section>
+            </div></section>)}
 
-          <section className="tarjeta"><h2>D. Vacantes y aforo</h2>
+          {!esDocente && (<section className="tarjeta"><h2>D. Vacantes y aforo</h2>
             <div className="cuerpo">
               {!aulaSel ? <div className="pie" style={{ marginTop: 0 }}>Seleccione un aula para ver su ocupación.</div> : (<>
                 <div style={{ display: "flex", justifyContent: "space-between" }}><span>Ocupación del aula {aulaSel.codigo}</span><strong style={{ fontSize: 20 }}>{aulaSel.total} / {aulaSel.aforo}</strong></div>
@@ -245,7 +245,7 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
                 <div style={{ display: "flex", justifyContent: "space-between" }}><span>Vacantes disponibles: <b>{aulaSel.vacantesDisponibles}</b></span><b style={{ color: "var(--claro)" }}>{pct} %</b></div>
                 <div className="pie">Regulares libres: {aulaSel.vacantesRegulares} · Reservadas libres: {aulaSel.vacantesReservadas}<br />Reserva mínima Ley N.° 32289: {aulaSel.reserva} vacantes por aula.</div>
               </>)}
-            </div></section>
+            </div></section>)}
         </div>
       </div>
       <div className="ficha-impresa">
@@ -263,23 +263,23 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
             <div><label>DNI</label><b>{f.apoderado.dni || "—"}</b></div><div className="dos"><label>Nombres y apellidos</label><b>{f.apoderado.nombres || "—"}</b></div>
             <div><label>Parentesco</label><b>{f.apoderado.parentesco}</b></div><div><label>Celular</label><b>{f.apoderado.celular || "—"}</b></div><div><label>Correo electrónico</label><b>{f.apoderado.email || "—"}</b></div>
           </div></section>
-        <section><h2>Estado de pagos 2027 <span>{estadoCuenta ? "Generado" : "Sin generar"}</span></h2>
+        {!esDocente && (<section><h2>Estado de pagos 2027 <span>{estadoCuenta ? "Generado" : "Sin generar"}</span></h2>
           {estadoCuenta ? <>
             <table><thead><tr><th>Concepto</th><th>Vence</th><th className="num">Base S/</th><th className="num">Desc. S/</th><th className="num">Pagado S/</th><th className="num">Saldo S/</th><th>Estado</th></tr></thead>
               <tbody>{estadoCuenta.cuotas.map((c: any) => <tr key={c.id}><td>{nombreCuota(c)}</td><td>{c.vencimiento.split("-").reverse().join("/")}</td><td className="num">{Number(c.montoBase).toFixed(2)}</td><td className="num">{Number(c.descuento).toFixed(2)}</td><td className="num">{Number(c.montoPagado).toFixed(2)}</td><td className="num">{saldoCuota(c).toFixed(2)}</td><td className="estado-chip">{estadoPago(c).texto}</td></tr>)}</tbody></table>
             <div className="totales"><span>Total emitido <b>S/ {estadoCuenta.cuotas.reduce((t: number, c: any) => t + Number(c.montoBase), 0).toFixed(2)}</b></span><span>Pagado <b>S/ {estadoCuenta.cuotas.reduce((t: number, c: any) => t + Number(c.montoPagado), 0).toFixed(2)}</b></span><span>Deuda total <b>S/ {deudaTotal.toFixed(2)}</b></span></div>
           </> : <div className="datos"><div className="tres"><b>El estado de cuenta se genera al confirmar la matrícula.</b></div></div>}
-        </section>
-        <section><h2>C. Checklist documental {mat && <span>{obligatorios.length - faltan} de {obligatorios.length} obligatorios</span>}</h2>
+        </section>)}
+        {!esDocente && (<section><h2>C. Checklist documental {mat && <span>{obligatorios.length - faltan} de {obligatorios.length} obligatorios</span>}</h2>
           {mat ? <div className="docs">{mat.checklist.map((c: any) => <span key={c.documento} className={c.obligatorio ? "" : "no"}>{c.presente ? "☑" : "☐"} {c.nombre}{c.obligatorio ? "" : " (no requerido)"}</span>)}</div>
             : <div className="datos"><div className="tres"><b>Sin matrícula registrada.</b></div></div>}
-        </section>
-        <section><h2>D. Vacantes y aforo del aula</h2>
+        </section>)}
+        {!esDocente && (<section><h2>D. Vacantes y aforo del aula</h2>
           {aulaSel ? <div className="datos">
             <div><label>Aula</label><b>{aulaTexto}</b></div><div><label>Ocupación</label><b>{aulaSel.total} / {aulaSel.aforo} ({pct} %)</b></div><div><label>Vacantes disponibles</label><b>{aulaSel.vacantesDisponibles}</b></div>
             <div><label>Regulares libres</label><b>{aulaSel.vacantesRegulares}</b></div><div><label>Reservadas libres (Ley N.° 32289)</label><b>{aulaSel.vacantesReservadas}</b></div><div><label>Reserva mínima por aula</label><b>{aulaSel.reserva}</b></div>
           </div> : <div className="datos"><div className="tres"><b>Sin aula asignada.</b></div></div>}
-        </section>
+        </section>)}
         <div className="firmas"><div>Firma del padre, madre o apoderado</div><div>Sello y firma de Secretaría</div></div>
       </div>
     </div>
