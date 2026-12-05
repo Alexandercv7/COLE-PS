@@ -328,7 +328,7 @@ describe("REQ-17 configuración de proveedores de IA", () => {
     await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
   });
 
-  it("usa el proveedor externo también para consultas generales", async () => {
+  it("usa el proveedor externo para saludos y consultas del sistema", async () => {
     const dir = await t.token("10000002", "DIRECCION");
     await t.llamar("PUT", "/api/ia/config", dir, {
       proveedor: "OPENAI", modelo: "gpt-4o-mini", endpoint: "https://api.openai.com/v1",
@@ -351,6 +351,52 @@ describe("REQ-17 configuración de proveedores de IA", () => {
       expect(pii.status).toBe(200);
       expect(pii.body).toMatchObject({ modo: "LOCAL", proveedor: "LOCAL", herramienta: "consultar_estudiante" });
       expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+      await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
+    }
+  });
+
+  it("rechaza sin consultar al proveedor las preguntas ajenas al sistema", async () => {
+    const dir = await t.token("10000002", "DIRECCION");
+    await t.llamar("PUT", "/api/ia/config", dir, {
+      proveedor: "OPENAI", modelo: "gpt-4o-mini", endpoint: "https://api.openai.com/v1",
+      apiKey: "sk-test-1234567890", activo: true,
+    });
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    try {
+      for (const pregunta of ["¿Cuál es la capital de Francia?", "Escribe un poema sobre el mar", "¿Quién ganó el mundial?"]) {
+        const r = await t.llamar("POST", "/api/ia/consultar", dir, { pregunta, fechaCorte: "2027-06-15" });
+        expect(r.status).toBe(200);
+        expect(r.body).toMatchObject({ modo: "FUERA_DE_ALCANCE", herramienta: null, datos: null, iaExterna: false });
+        expect(r.body.herramientas).toEqual([]);
+        expect(r.body.respuesta).toContain("SGP-MPS");
+      }
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+      await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
+    }
+  });
+
+  it("con IA externa devuelve los datos de la herramienta como objeto, igual que el modo local", async () => {
+    const dir = await t.token("10000002", "DIRECCION");
+    await t.llamar("PUT", "/api/ia/config", dir, {
+      proveedor: "OPENAI", modelo: "gpt-4o-mini", endpoint: "https://api.openai.com/v1",
+      apiKey: "sk-test-1234567890", activo: true,
+    });
+    const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { "Content-Type": "application/json" } });
+    const spy = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(json({ choices: [{ message: { role: "assistant", content: null, tool_calls: [
+        { id: "c1", type: "function", function: { name: "consultar_estudiantes", arguments: "{}" } }] } }] }))
+      .mockResolvedValueOnce(json({ choices: [{ message: { role: "assistant", content: "Hay alumnos registrados." } }] }));
+    try {
+      const r = await t.llamar("POST", "/api/ia/consultar", dir, { pregunta: "¿Cuántos alumnos hay matriculados?", fechaCorte: "2027-06-15" });
+      expect(r.status).toBe(200);
+      expect(r.body.modo).toBe("EXTERNO");
+      expect(Array.isArray(r.body.datos)).toBe(false);
+      expect(typeof r.body.datos.registrados).toBe("number");
+      expect(r.body.herramientas).toContain("consultar_estudiantes");
     } finally {
       spy.mockRestore();
       await t.llamar("PUT", "/api/ia/config", dir, { proveedor: "LOCAL", activo: true });
