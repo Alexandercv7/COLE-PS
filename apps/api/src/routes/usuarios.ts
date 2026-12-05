@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { schema } from "../db/client";
 import { auditar } from "../lib/audit";
 import { claveTemporal, hashPassword, passwordValida } from "../lib/security";
@@ -52,7 +52,7 @@ usuariosRoutes.post("/", zValidator("json", z.object({
 });
 
 usuariosRoutes.patch("/:id", zValidator("json", z.object({
-  nombres: z.string().trim().min(5).max(120).optional(), email: z.string().email().nullable().optional().or(z.literal("")),
+  dni: z.string().regex(DNI_RE).optional(), nombres: z.string().trim().min(5).max(120).optional(), email: z.string().email().nullable().optional().or(z.literal("")),
   rol: rolSchema.optional(), activo: z.boolean().optional(),
 })), async (c) => {
   const db = c.get("db"); const yo = c.get("usuario"); const id = Number(c.req.param("id")); const d = c.req.valid("json");
@@ -63,6 +63,15 @@ usuariosRoutes.patch("/:id", zValidator("json", z.object({
   if (d.rol && !asignables.includes(d.rol)) return c.json({ error: "No puede asignar ese rol." }, 403);
   if (id === yo.id && ((d.rol && d.rol !== u.rol) || d.activo === false)) return c.json({ error: "No puede cambiar su propio rol ni desactivarse." }, 400);
   const cambios: Partial<typeof schema.usuarios.$inferInsert> = {};
+  if (d.dni && d.dni !== u.dni) {
+    const [otro] = await db.select({ id: schema.usuarios.id }).from(schema.usuarios).where(and(eq(schema.usuarios.dni, d.dni), ne(schema.usuarios.id, id))).limit(1);
+    if (otro) return c.json({ error: "Ya existe un usuario con ese DNI." }, 409);
+    if (u.docenteId) {
+      const [otroDoc] = await db.select({ id: schema.docentes.id }).from(schema.docentes).where(and(eq(schema.docentes.dni, d.dni), ne(schema.docentes.id, u.docenteId))).limit(1);
+      if (otroDoc) return c.json({ error: "Ya existe un docente con ese DNI." }, 409);
+    }
+    cambios.dni = d.dni;
+  }
   if (d.nombres) cambios.nombres = d.nombres.toUpperCase();
   if (d.email !== undefined) cambios.email = d.email || null;
   if (d.rol) {
@@ -75,7 +84,12 @@ usuariosRoutes.patch("/:id", zValidator("json", z.object({
   if (d.activo !== undefined) cambios.activo = d.activo;
   if (!Object.keys(cambios).length) return c.json({ error: "No hay cambios para guardar." }, 400);
   const [n] = await db.update(schema.usuarios).set(cambios).where(eq(schema.usuarios.id, id)).returning();
-  await auditar(db, { usuarioId: yo.id, usuarioDni: yo.dni, accion: d.rol && d.rol !== u.rol ? "USUARIO_CAMBIAR_ROL" : "USUARIO_EDITAR", entidad: "usuario", entidadId: id, detalle: { antes: { rol: u.rol, activo: u.activo }, despues: { rol: n.rol, activo: n.activo } }, ip: ipDe(c) });
+  // El docente vinculado conserva el mismo DNI, nombre y correo que su usuario.
+  const idDocente = n.docenteId ?? u.docenteId;
+  if (idDocente && (cambios.dni || cambios.nombres || d.email !== undefined)) {
+    await db.update(schema.docentes).set({ dni: n.dni, nombres: n.nombres, email: n.email }).where(eq(schema.docentes.id, idDocente));
+  }
+  await auditar(db, { usuarioId: yo.id, usuarioDni: yo.dni, accion: d.rol && d.rol !== u.rol ? "USUARIO_CAMBIAR_ROL" : "USUARIO_EDITAR", entidad: "usuario", entidadId: id, detalle: { antes: { rol: u.rol, activo: u.activo, dni: u.dni, nombres: u.nombres, email: u.email }, despues: { rol: n.rol, activo: n.activo, dni: n.dni, nombres: n.nombres, email: n.email } }, ip: ipDe(c) });
   return c.json({ usuario: publico(n) });
 });
 

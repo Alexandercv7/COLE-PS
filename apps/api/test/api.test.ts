@@ -518,3 +518,26 @@ describe("Permisos por rol (menús y datos)", () => {
     expect(cat.grados).toHaveLength(1);
   });
 });
+
+describe("Edición de datos de usuario", () => {
+  it("cambia DNI, nombre y correo; mantiene al docente vinculado y respeta duplicados", async () => {
+    const prom = await t.token("10000001", "PROMOTORIA");
+    const nuevo = await t.llamar("POST", "/api/usuarios", prom, { dni: "55000001", nombres: "Profesor Prueba Uno", rol: "DOCENTE" });
+    expect(nuevo.status).toBe(201);
+    const id = nuevo.body.usuario.id;
+    const ed = await t.llamar("PATCH", `/api/usuarios/${id}`, prom, { dni: "55000002", nombres: "Profesora Prueba Dos", email: "p2@colegio.pe" });
+    expect(ed.status).toBe(200);
+    expect(ed.body.usuario).toMatchObject({ dni: "55000002", nombres: "PROFESORA PRUEBA DOS", email: "p2@colegio.pe" });
+    const [doc] = await t.conexion.db.select().from(t.schema.docentes);
+    expect((await t.llamar("GET", "/api/usuarios", prom)).body.filas.find((u: any) => u.id === id).dni).toBe("55000002");
+    expect(doc).toBeTruthy();
+    expect((await t.llamar("PATCH", `/api/usuarios/${id}`, prom, { dni: "10000003" })).status).toBe(409);
+    expect((await t.llamar("PATCH", `/api/usuarios/${id}`, prom, { dni: "123" })).status).toBe(400);
+    expect((await t.login("55000002", "DOCENTE", nuevo.body.claveTemporal)).status).toBe(200);
+    expect((await t.login("55000001", "DOCENTE", nuevo.body.claveTemporal)).status).toBe(401);
+  });
+  it("Dirección no puede editar a Promotoría", async () => {
+    const proms = (await t.llamar("GET", "/api/usuarios", direccion)).body.filas.find((u: any) => u.rol === "PROMOTORIA");
+    expect((await t.llamar("PATCH", `/api/usuarios/${proms.id}`, direccion, { nombres: "Cambio No Permitido" })).status).toBe(403);
+  });
+});
