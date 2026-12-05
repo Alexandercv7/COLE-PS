@@ -19,7 +19,9 @@ const vacio = {
 export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
   const { id } = useParams();
   const nav = useNavigate();
-  const puedeEditar = ["PROMOTORIA", "DIRECCION", "ADMINISTRACION"].includes(usuario.rol);
+  const puedeEditar = ["DIRECCION", "ADMINISTRACION"].includes(usuario.rol);
+  const esDocente = usuario.rol === "DOCENTE"; // consulta su nómina: sin pagos ni deudas
+  const [vigente, setVigente] = useState<any>(null);
   const [cat, setCat] = useState<any>(null);
   const [f, setF] = useState<any>(vacio);
   const [codigo, setCodigo] = useState("Se genera al guardar");
@@ -47,22 +49,23 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
     setCodigo(e.codigo);
     setF({
       dni: e.dni, apellidosNombres: e.apellidosNombres, fechaNacimiento: e.fechaNacimiento, condicion: e.condicion,
-      solicitaVacanteReservada: e.solicitaVacanteReservada, deuda2026: Number(e.deuda2026),
+      solicitaVacanteReservada: e.solicitaVacanteReservada, deuda2026: Number(e.deuda2026) || 0,
       apoderado: ap ? { dni: ap.dni, nombres: ap.nombres, celular: ap.celular ?? "", email: ap.email ?? "", parentesco: ap.parentesco } : vacio.apoderado,
     });
     const vig = e.matriculas.find((m: any) => m.anio === 2027 && m.estado !== "ANULADA");
-    if (vig) await cargarMatricula(vig.id); else { setMat(null); setEstadoCuenta(null); }
-  }, [cargarMatricula]);
+    setVigente(vig ?? null);
+    if (vig && !esDocente) await cargarMatricula(vig.id); else { setMat(null); setEstadoCuenta(null); }
+  }, [cargarMatricula, esDocente]);
 
   useEffect(() => { cargarCatalogo(); }, [cargarCatalogo]);
   useEffect(() => { if (estudianteId) cargarEstudiante(estudianteId).catch((e) => setMsg({ tipo: "error", texto: e.message })); }, [estudianteId, cargarEstudiante]);
 
   // Al abrir una matrícula existente, reflejar su aula en los selectores.
   useEffect(() => {
-    if (!cat || !mat) return;
-    const aula = cat.aulas.find((a: any) => a.id === mat.matricula.aulaId);
+    if (!cat || (!mat && !(esDocente && vigente))) return;
+    const aula = mat ? cat.aulas.find((a: any) => a.id === mat.matricula.aulaId) : cat.aulas.find((a: any) => a.codigo === vigente.aula);
     if (aula) { setAulaId(aula.id); setGradoId(aula.gradoId); setNivelId(cat.grados.find((g: any) => g.id === aula.gradoId)?.nivelId ?? 0); }
-  }, [cat, mat]);
+  }, [cat, mat, esDocente, vigente]);
 
   const grados = useMemo(() => cat?.grados.filter((g: any) => g.nivelId === nivelId) ?? [], [cat, nivelId]);
   const aulas = useMemo(() => cat?.aulas.filter((a: any) => a.gradoId === gradoId) ?? [], [cat, gradoId]);
@@ -172,7 +175,7 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
         {editando && estudianteId && <button className="btn" onClick={cancelar} disabled={ocupado}>Cancelar</button>}
         {!editando && estudianteId && <AccionesReporte archivo={`ficha-${f.dni}`} hojas={hojasFicha} />}
         {puedeEditar && !editando && mat?.matricula.estado === "BORRADOR" && <button className="btn ok" onClick={confirmar} disabled={ocupado}>Confirmar matrícula</button>}
-        {puedeEditar && !editando && mat && ["PROMOTORIA", "DIRECCION"].includes(usuario.rol) && <button className="btn" onClick={anular}>Anular matrícula</button>}
+        {puedeEditar && !editando && mat && usuario.rol === "DIRECCION" && <button className="btn" onClick={anular}>Anular matrícula</button>}
       </div>
     </div>
     <div className="contenido">
@@ -190,7 +193,7 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
               <div className="campo"><label htmlFor="niv">Nivel</label><select id="niv" value={nivelId} disabled={bloqueado || !!mat} onChange={(e) => { setNivelId(Number(e.target.value)); setGradoId(0); setAulaId(0); }}><option value={0}>Seleccione</option>{cat?.niveles.map((n: any) => <option key={n.id} value={n.id}>{n.nombre}</option>)}</select></div>
               <div className="campo"><label htmlFor="gr">Grado</label><select id="gr" value={gradoId} disabled={bloqueado || !!mat || !nivelId} onChange={(e) => { setGradoId(Number(e.target.value)); setAulaId(0); }}><option value={0}>Seleccione</option>{grados.map((g: any) => <option key={g.id} value={g.id}>{g.nombre}</option>)}</select></div>
               <div className="campo"><label htmlFor="au">Aula</label><select id="au" value={aulaId} disabled={bloqueado || !!mat || !gradoId} onChange={(e) => setAulaId(Number(e.target.value))}><option value={0}>Seleccione</option>{aulas.map((a: any) => <option key={a.id} value={a.id}>{a.codigo} · Sección {a.seccion} · {a.vacantesDisponibles} vac.</option>)}</select>{errores.aula && <span className="error-campo">{errores.aula}</span>}</div>
-              {f.condicion === "ANTIGUO" && <div className="campo c3"><label htmlFor="deu">Deuda 2026 (S/)</label><input id="deu" type="number" min={0} step="0.01" value={f.deuda2026} disabled={bloqueado} onChange={(e) => set("deuda2026", e.target.value)} /></div>}
+              {f.condicion === "ANTIGUO" && !esDocente && <div className="campo c3"><label htmlFor="deu">Deuda 2026 (S/)</label><input id="deu" type="number" min={0} step="0.01" value={f.deuda2026} disabled={bloqueado} onChange={(e) => set("deuda2026", e.target.value)} /></div>}
               <div className="campo c6"><label className="check" style={{ padding: 0 }}><input type="checkbox" checked={f.solicitaVacanteReservada} disabled={bloqueado} onChange={(e) => set("solicitaVacanteReservada", e.target.checked)} /> La familia solicita vacante reservada (NEE)</label></div>
             </div></div></section>
 
@@ -206,14 +209,14 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
         </div>
 
         <div>
-          <section className="tarjeta"><h2>Estado de pagos 2027 {estadoCuenta ? <span className="chip verde">Generado</span> : <span className="chip">Sin generar</span>}</h2>
+          {!esDocente && (<section className="tarjeta"><h2>Estado de pagos 2027 {estadoCuenta ? <span className="chip verde">Generado</span> : <span className="chip">Sin generar</span>}</h2>
             {!estadoCuenta ? <div className="cuerpo"><div className="pie" style={{ marginTop: 0 }}>El estado de cuenta se genera al confirmar la matrícula.</div></div> : (<>
               <table className="pagos-tabla"><thead><tr><th>Concepto</th><th>Vence</th><th style={{ textAlign: "right" }}>Monto S/</th><th>Estado</th></tr></thead><tbody>
                 {estadoCuenta.cuotas.map((c: any) => { const e = estadoPago(c); return <tr key={c.id}><td>{c.concepto === "CUOTA" ? `Cuota ${String(c.numero).padStart(2, "0")}` : c.concepto === "MATRICULA" ? "Matrícula" : "Pack de Módulos"}</td><td>{c.vencimiento.split("-").reverse().join("/")}</td><td style={{ textAlign: "right" }}>{Number(c.montoBase).toFixed(2)}</td><td><span className={`estado ${e.clase}`}>{e.texto}</span></td></tr>; })}
               </tbody></table>
               <div className={`total-deuda ${deudaTotal > 0 ? "alerta" : ""}`}><span>Deuda total</span><span>S/ {deudaTotal.toFixed(2)}</span></div>
             </>)}
-          </section>
+          </section>)}
 
           <section className="tarjeta"><h2>C. Checklist documental {mat && <span className="chip naranja" style={faltan === 0 ? { background: "#e2f0d9", color: "#38761d" } : undefined}>{obligatorios.length - faltan} de {obligatorios.length}</span>}</h2>
             <div className="cuerpo">
@@ -252,7 +255,7 @@ export default function EstudianteForm({ usuario }: { usuario: Usuario }) {
             <div className="tres"><label>Apellidos y nombres</label><b>{f.apellidosNombres}</b></div>
             <div><label>Nivel</label><b>{nivelNombre || "—"}</b></div><div><label>Grado</label><b>{gradoNombre || "—"}</b></div><div><label>Aula</label><b>{aulaTexto || "—"}</b></div>
             <div><label>Vacante reservada (NEE)</label><b>{f.solicitaVacanteReservada ? "Solicitada" : "No"}</b></div>
-            {f.condicion === "ANTIGUO" && <div><label>Deuda 2026</label><b>S/ {Number(f.deuda2026 || 0).toFixed(2)}</b></div>}
+            {f.condicion === "ANTIGUO" && !esDocente && <div><label>Deuda 2026</label><b>S/ {Number(f.deuda2026 || 0).toFixed(2)}</b></div>}
             <div><label>Matrícula 2027</label><b>{mat ? (confirmada ? "Confirmada" : "Borrador") : "Sin matrícula"}</b></div>
           </div></section>
         <section><h2>B. Datos del apoderado <span>Principal</span></h2>

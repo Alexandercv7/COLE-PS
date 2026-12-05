@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { rutaInicial } from "./permisos";
 import { guardarSesion, leerSesion, type Sesion } from "./api";
 import Layout from "./Layout";
 import Login from "./pages/Login";
@@ -43,7 +44,7 @@ export default function App() {
         <Route path="/usuarios" element={<Usuarios usuario={sesion.usuario} />} />
         <Route path="/auditoria" element={<Auditoria />} />
         <Route path="/migracion" element={<Migracion />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<Navigate to={rutaInicial(sesion.usuario.rol)} replace />} />
       </Route>
     </Routes>
   );

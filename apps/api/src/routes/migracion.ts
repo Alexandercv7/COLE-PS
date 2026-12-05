@@ -8,7 +8,7 @@ import { cargarHistorico } from "../lib/migracion";
 import { ipDe, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
 
 export const migracion = new Hono<AppEnv>();
-migracion.use("*", requiereSesion, requiereRol("PROMOTORIA", "DIRECCION", "SOPORTE"));
+migracion.use("*", requiereSesion, requiereRol("DIRECCION", "SOPORTE"));
 
 const fila = z.object({
   dni: z.union([z.string(), z.number()]).transform(String).optional(), apellidosNombres: z.string().optional(),

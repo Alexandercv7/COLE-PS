@@ -2,8 +2,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { estudianteBase, TODOS_LOS_DOCS, crearEntorno } from "./helpers";
 
 let t: Awaited<ReturnType<typeof crearEntorno>>;
+let direccion: string;
 let admin: string;
-beforeAll(async () => { t = await crearEntorno(); admin = await t.token("10000003", "ADMINISTRACION"); });
+beforeAll(async () => { t = await crearEntorno(); admin = await t.token("10000003", "ADMINISTRACION"); direccion = await t.token("10000002", "DIRECCION"); });
 
 async function matricular(dni: string, aulaId: number, extra: Record<string, unknown> = {}, docs = true) {
   const e = await t.llamar("POST", "/api/estudiantes", admin, estudianteBase(dni, extra));
@@ -199,7 +200,7 @@ describe("REQ-08/09/11 pagos y descuentos", () => {
     expect(d.status).toBe(200);
     expect(d.body.resumen.cuotasVencidas).toBeGreaterThan(0);
     expect(d.body.resumen.totalVencido).toBeGreaterThan(0);
-    const b = await t.llamar("GET", "/api/bi/resumen?fechaCorte=2027-06-15", admin);
+    const b = await t.llamar("GET", "/api/bi/resumen?fechaCorte=2027-06-15", direccion);
     expect(b.status).toBe(200);
     expect(b.body.kpi.recaudacionTotal).toBeGreaterThan(0);
     expect(b.body.kpi.tasaMorosidad).toBeGreaterThan(0);
@@ -210,7 +211,7 @@ describe("REQ-08/09/11 pagos y descuentos", () => {
 
 describe("REQ-17 a REQ-22 asistente de IA", () => {
   it("expone el modo local y las siete herramientas autorizadas", async () => {
-    const r = await t.llamar("GET", "/api/ia/estado", admin);
+    const r = await t.llamar("GET", "/api/ia/estado", direccion);
     expect(r.status).toBe(200);
     expect(r.body.modo).toBe("LOCAL");
     expect(r.body.herramientas).toHaveLength(7);
@@ -228,7 +229,7 @@ describe("REQ-17 a REQ-22 asistente de IA", () => {
       ["Genera un reporte de recaudación y morosidad al 15/06/2027", "generar_reporte"],
     ];
     for (const [pregunta, herramienta] of preguntas) {
-      const r = await t.llamar("POST", "/api/ia/consultar", admin, { pregunta, fechaCorte: "2027-06-15" });
+      const r = await t.llamar("POST", "/api/ia/consultar", direccion, { pregunta, fechaCorte: "2027-06-15" });
       expect(r.status).toBe(200);
       expect(r.body.modo).toBe("LOCAL");
       expect(r.body.herramientas).toContain(herramienta);
@@ -242,7 +243,7 @@ describe("REQ-17 a REQ-22 asistente de IA", () => {
   });
 
   it("no inventa una respuesta cuando la pregunta no corresponde a una herramienta", async () => {
-    const r = await t.llamar("POST", "/api/ia/consultar", admin, { pregunta: "¿Qué día es hoy?", fechaCorte: "2027-06-15" });
+    const r = await t.llamar("POST", "/api/ia/consultar", direccion, { pregunta: "¿Qué día es hoy?", fechaCorte: "2027-06-15" });
     expect(r.status).toBe(200);
     expect(r.body.herramienta).toBeNull();
     expect(r.body.herramientas).toEqual([]);
@@ -250,7 +251,7 @@ describe("REQ-17 a REQ-22 asistente de IA", () => {
   });
 
   it("registra el historial y la auditoría de la consulta", async () => {
-    const h = await t.llamar("GET", "/api/ia/historial", admin);
+    const h = await t.llamar("GET", "/api/ia/historial", direccion);
     expect(h.status).toBe(200);
     expect(h.body.total).toBeGreaterThan(0);
     const a = await t.llamar("GET", "/api/auditoria?accion=IA_CONSULTA", await t.token("10000002", "DIRECCION"));
@@ -443,13 +444,13 @@ describe("REQ-23/24 migración histórica", () => {
     { dni: "80000003", apellidosNombres: "CRUZ MAMANI ELSA", fechaNacimiento: "2017-07-01", anio: 2026, grado: "2.° PRIMARIA" },
   ];
   it("simula sin guardar y reporta rechazos y brechas", async () => {
-    const r = await t.llamar("POST", "/api/migracion/estudiantes", await t.token("10000001", "PROMOTORIA"), { fuente: "Excel 2026", filas });
+    const r = await t.llamar("POST", "/api/migracion/estudiantes", await t.token("10000002", "DIRECCION"), { fuente: "Excel 2026", filas });
     expect(r.body).toMatchObject({ simulacion: true, leidas: 5, cargadas: 2, rechazadas: 3 });
     expect(r.body.brechas.sinApoderado).toBe(1);
     expect((await t.llamar("GET", "/api/estudiantes?q=80000001", admin)).body.total).toBe(0);
   });
   it("carga como HISTORICO sin mezclarlo con la operación 2027", async () => {
-    const prom = await t.token("10000001", "PROMOTORIA");
+    const prom = await t.token("10000002", "DIRECCION");
     const r = await t.llamar("POST", "/api/migracion/estudiantes", prom, { fuente: "Excel 2026", simular: false, filas });
     expect(r.body.simulacion).toBe(false);
     const e = (await t.llamar("GET", "/api/estudiantes?q=80000001", admin)).body.filas[0];
@@ -457,5 +458,63 @@ describe("REQ-23/24 migración histórica", () => {
     const det = await t.llamar("GET", `/api/estudiantes/${e.id}`, admin);
     expect(det.body.historial).toHaveLength(1);
     expect(det.body.apoderados[0].dni).toBe("41000001");
+  });
+});
+
+describe("Permisos por rol (menús y datos)", () => {
+  const rutas = {
+    dashboard: "/api/bi/resumen", deudas: "/api/deudas", pagos: "/api/pagos", matriculas: "/api/matriculas",
+    ia: "/api/ia/estado", vacantes: "/api/catalogo/vacantes", estudiantes: "/api/estudiantes",
+    usuarios: "/api/usuarios", estructura: "/api/estructura/niveles", migracion: "/api/migracion/estudiantes", auditoria: "/api/auditoria",
+  } as const;
+  const permitido = async (rol: string, dni: string, ruta: keyof typeof rutas) => {
+    const login = await t.login(dni, rol, dni === "10000005" ? "Nueva2027x" : undefined);
+    expect(login.status, `login ${rol}`).toBe(200);
+    const r = await t.llamar("GET", rutas[ruta], login.body.token);
+    expect(r.status, `${rol} ${ruta}`).not.toBe(401);
+    return r.status !== 403;
+  };
+
+  it("Docente solo accede a Estudiantes", async () => {
+    for (const r of Object.keys(rutas) as (keyof typeof rutas)[]) {
+      expect(await permitido("DOCENTE", "10000004", r), `DOCENTE ${r}`).toBe(r === "estudiantes");
+    }
+  });
+  it("Administración opera matrícula, pagos y deudas, sin Dashboard ni Asistente", async () => {
+    const ok = ["estudiantes", "matriculas", "pagos", "deudas", "vacantes"];
+    for (const r of Object.keys(rutas) as (keyof typeof rutas)[]) {
+      if (["usuarios", "estructura", "migracion", "auditoria", "dashboard", "ia"].includes(r)) expect(await permitido("ADMINISTRACION", "10000003", r), `ADM ${r}`).toBe(false);
+      else expect(await permitido("ADMINISTRACION", "10000003", r), `ADM ${r}`).toBe(ok.includes(r));
+    }
+  });
+  it("Soporte no accede a datos de alumnos, pagos ni deudas", async () => {
+    for (const r of ["estudiantes", "matriculas", "pagos", "deudas", "dashboard", "ia", "vacantes"] as const) expect(await permitido("SOPORTE", "10000005", r), `SOPORTE ${r}`).toBe(false);
+    for (const r of ["auditoria", "migracion"] as const) expect(await permitido("SOPORTE", "10000005", r), `SOPORTE ${r}`).toBe(true);
+  });
+  it("Promotoría consulta pero no registra ni anula", async () => {
+    const prom = await t.token("10000001", "PROMOTORIA");
+    for (const r of ["dashboard", "estudiantes", "pagos", "deudas", "ia"] as const) expect((await t.llamar("GET", rutas[r], prom)).status, r).toBe(200);
+    expect((await t.llamar("POST", "/api/estudiantes", prom, estudianteBase("71000777"))).status).toBe(403);
+    expect((await t.llamar("POST", "/api/pagos", prom, {})).status).toBe(403);
+  });
+  it("Docente ve solo los estudiantes y el catálogo de su aula, sin deudas", async () => {
+    const aulas = (await t.llamar("GET", "/api/catalogo", admin)).body.aulas as { id: number; codigo: string }[];
+    const propia = aulas.find((a) => a.codigo === "104")!;
+    const ajena = aulas.find((a) => a.codigo !== "104")!;
+    const mio = await matricular("71000801", propia.id);
+    const otro = await matricular("71000802", ajena.id);
+    const doc = await t.token("10000004", "DOCENTE");
+    const lista = await t.llamar("GET", "/api/estudiantes?limite=1000", doc);
+    expect(lista.status).toBe(200);
+    const ids = lista.body.filas.map((f: { id: number }) => f.id);
+    expect(ids).toContain(mio.estudianteId);
+    expect(ids).not.toContain(otro.estudianteId);
+    expect(lista.body.filas.every((f: { aula: string }) => f.aula === "104")).toBe(true);
+    expect(lista.body.filas.some((f: Record<string, unknown>) => "deuda2026" in f)).toBe(false);
+    expect((await t.llamar("GET", `/api/estudiantes/${mio.estudianteId}`, doc)).status).toBe(200);
+    expect((await t.llamar("GET", `/api/estudiantes/${otro.estudianteId}`, doc)).status).toBe(403);
+    const cat = (await t.llamar("GET", "/api/catalogo", doc)).body;
+    expect(cat.aulas.map((a: { codigo: string }) => a.codigo)).toEqual(["104"]);
+    expect(cat.grados).toHaveLength(1);
   });
 });

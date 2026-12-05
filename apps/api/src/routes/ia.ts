@@ -9,7 +9,7 @@ import { detectarFiltro, ejemplosIA, esConsultaDelSistema, esConsultaEstudiante,
 import { HERRAMIENTAS_IA } from "../lib/iaTools";
 import { probarProveedor, responderExterno } from "../lib/iaExterno";
 import { cifrarSecreto, descifrarSecreto } from "../lib/secretos";
-import { LECTURA, ipDe, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
+import { LECTURA_BI_IA, ipDe, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
 
 export const ia = new Hono<AppEnv>();
 ia.use("*", requiereSesion);
@@ -89,7 +89,7 @@ function listaProveedores(c: Awaited<ReturnType<typeof leerConfig>>) {
 }
 
 /** Estado del asistente: local o proveedor externo activo. */
-ia.get("/estado", requiereRol(...LECTURA), async (c) => {
+ia.get("/estado", requiereRol(...LECTURA_BI_IA), async (c) => {
   const db = c.get("db");
   const u = c.get("usuario");
   const config = await leerConfig(db);
@@ -111,7 +111,7 @@ ia.get("/estado", requiereRol(...LECTURA), async (c) => {
   });
 });
 
-ia.get("/herramientas", requiereRol(...LECTURA), async (c) => c.json({ herramientas: HERRAMIENTAS_IA }));
+ia.get("/herramientas", requiereRol(...LECTURA_BI_IA), async (c) => c.json({ herramientas: HERRAMIENTAS_IA }));
 
 /** Configuración del proveedor (solo Dirección y Promotoría). La API Key nunca se devuelve. */
 ia.get("/config", requiereRol(...GESTION_IA), async (c) => {
@@ -181,7 +181,7 @@ ia.post("/probar", requiereRol(...GESTION_IA), async (c) => {
 });
 
 /** REQ-21: historial de consultas del usuario o de toda la institución. */
-ia.get("/historial", requiereRol(...LECTURA), async (c) => {
+ia.get("/historial", requiereRol(...LECTURA_BI_IA), async (c) => {
   const db = c.get("db");
   const u = c.get("usuario");
   const verTodo = ["DIRECCION", "PROMOTORIA"].includes(u.rol);
@@ -192,7 +192,7 @@ ia.get("/historial", requiereRol(...LECTURA), async (c) => {
 });
 
 /** Feedback del usuario sobre una respuesta concreta. */
-ia.post("/feedback", requiereRol(...LECTURA), zValidator("json", feedbackSchema), async (c) => {
+ia.post("/feedback", requiereRol(...LECTURA_BI_IA), zValidator("json", feedbackSchema), async (c) => {
   const db = c.get("db");
   const u = c.get("usuario");
   const d = c.req.valid("json");
@@ -216,7 +216,7 @@ ia.post("/feedback", requiereRol(...LECTURA), zValidator("json", feedbackSchema)
 });
 
 /** REQ-19 / REQ-20: consulta en lenguaje natural con herramientas autorizadas. */
-ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema), async (c) => {
+ia.post("/consultar", requiereRol(...LECTURA_BI_IA), zValidator("json", consultaSchema), async (c) => {
   const db = c.get("db");
   const u = c.get("usuario");
   const d = c.req.valid("json");

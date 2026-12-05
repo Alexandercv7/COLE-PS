@@ -5,7 +5,7 @@ import { and, asc, desc, eq, ilike, ne, or, sql } from "drizzle-orm";
 import { schema } from "../db/client";
 import { auditar } from "../lib/audit";
 import { DNI_RE, ANIO_LECTIVO } from "../lib/rules";
-import { GESTION, LECTURA, ipDe, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
+import { GESTION, LECTURA_ESTUDIANTES, SOLO_DIRECCION, ipDe, requiereRol, requiereSesion, type AppEnv } from "../middleware/auth";
 
 export const estudiantes = new Hono<AppEnv>();
 estudiantes.use("*", requiereSesion);
@@ -31,7 +31,7 @@ const estudianteSchema = z.object({
 const mayus = (s: string) => s.trim().replace(/\s+/g, " ").toUpperCase();
 
 /** Listado con búsqueda y filtros (REQ-03). El docente solo ve los estudiantes de su aula. */
-estudiantes.get("/", requiereRol(...LECTURA), async (c) => {
+estudiantes.get("/", requiereRol(...LECTURA_ESTUDIANTES), async (c) => {
   const db = c.get("db");
   const u = c.get("usuario");
   const q = c.req.query();
@@ -42,7 +42,7 @@ estudiantes.get("/", requiereRol(...LECTURA), async (c) => {
     eq(schema.estudiantes.activo, true),
     q.q ? or(ilike(schema.estudiantes.apellidosNombres, `%${q.q}%`), ilike(schema.estudiantes.dni, `${q.q}%`), ilike(schema.estudiantes.codigo, `%${q.q}%`)) : undefined,
     q.condicion ? eq(schema.estudiantes.condicion, q.condicion as never) : undefined,
-    q.deuda === "1" ? sql`${schema.estudiantes.deuda2026} > 0` : undefined,
+    q.deuda === "1" && u.rol !== "DOCENTE" ? sql`${schema.estudiantes.deuda2026} > 0` : undefined,
     q.gradoId ? eq(schema.aulas.gradoId, Number(q.gradoId)) : undefined,
     q.aulaId ? eq(schema.aulas.id, Number(q.aulaId)) : undefined,
     u.rol === "DOCENTE" ? eq(schema.aulas.docenteTutorId, u.docenteId ?? -1) : undefined,
@@ -66,14 +66,24 @@ estudiantes.get("/", requiereRol(...LECTURA), async (c) => {
     .leftJoin(m, and(eq(m.estudianteId, schema.estudiantes.id), eq(m.anio, ANIO_LECTIVO), ne(m.estado, "ANULADA")))
     .leftJoin(schema.aulas, eq(schema.aulas.id, m.aulaId))
     .where(and(...filtros));
-  return c.json({ total, pagina, limite, filas });
+  // El Docente consulta la nómina, no la situación de pagos.
+  const salida = u.rol === "DOCENTE" ? filas.map(({ deuda2026: _d, ...f }) => f) : filas;
+  return c.json({ total, pagina, limite, filas: salida });
 });
 
-estudiantes.get("/:id", requiereRol(...LECTURA), async (c) => {
+estudiantes.get("/:id", requiereRol(...LECTURA_ESTUDIANTES), async (c) => {
   const db = c.get("db");
   const id = Number(c.req.param("id"));
   const [e] = await db.select().from(schema.estudiantes).where(eq(schema.estudiantes.id, id)).limit(1);
   if (!e) return c.json({ error: "Estudiante no encontrado." }, 404);
+  const u = c.get("usuario");
+  if (u.rol === "DOCENTE") {
+    const [propio] = await db.select({ id: schema.matriculas.id }).from(schema.matriculas)
+      .innerJoin(schema.aulas, eq(schema.aulas.id, schema.matriculas.aulaId))
+      .where(and(eq(schema.matriculas.estudianteId, id), eq(schema.matriculas.anio, ANIO_LECTIVO), ne(schema.matriculas.estado, "ANULADA"),
+        eq(schema.aulas.docenteTutorId, u.docenteId ?? -1))).limit(1);
+    if (!propio) return c.json({ error: "No tiene permiso para esta operación." }, 403);
+  }
   const apoderados = await db.select({
     id: schema.apoderados.id, dni: schema.apoderados.dni, nombres: schema.apoderados.nombres,
     celular: schema.apoderados.celular, email: schema.apoderados.email,
@@ -87,7 +97,8 @@ estudiantes.get("/:id", requiereRol(...LECTURA), async (c) => {
     .innerJoin(schema.grados, eq(schema.grados.id, schema.aulas.gradoId))
     .where(eq(schema.matriculas.estudianteId, id)).orderBy(desc(schema.matriculas.anio), desc(schema.matriculas.id));
   const historial = await db.select().from(schema.historialAcademico).where(eq(schema.historialAcademico.estudianteId, id)).orderBy(desc(schema.historialAcademico.anio));
-  return c.json({ ...e, apoderados, matriculas, historial });
+  const { deuda2026: _deuda, ...sinDeuda } = e;
+  return c.json({ ...(u.rol === "DOCENTE" ? sinDeuda : e), apoderados, matriculas, historial });
 });
 
 async function guardarApoderado(db: Parameters<typeof auditar>[0], estudianteId: number, a: z.infer<typeof apoderadoSchema>) {
@@ -145,7 +156,7 @@ estudiantes.put("/:id", requiereRol(...GESTION), zValidator("json", estudianteSc
 });
 
 /** Baja lógica: no se elimina información académica ni de pagos. */
-estudiantes.delete("/:id", requiereRol("PROMOTORIA", "DIRECCION"), async (c) => {
+estudiantes.delete("/:id", requiereRol(...SOLO_DIRECCION), async (c) => {
   const db = c.get("db");
   const u = c.get("usuario");
   const id = Number(c.req.param("id"));

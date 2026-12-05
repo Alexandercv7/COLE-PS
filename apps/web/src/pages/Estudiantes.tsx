@@ -18,7 +18,8 @@ export default function Estudiantes({ usuario }: { usuario: Usuario }) {
   const [datos, setDatos] = useState<{ total: number; filas: any[] }>({ total: 0, filas: [] });
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
-  const puedeCrear = ["PROMOTORIA", "DIRECCION", "ADMINISTRACION"].includes(usuario.rol);
+  const esDocente = usuario.rol === "DOCENTE";
+  const puedeCrear = ["DIRECCION", "ADMINISTRACION"].includes(usuario.rol);
 
   const [limite, setLimite] = useState(PASO);
   useEffect(() => setLimite(PASO), [q, condicion, soloDeuda]); // al cambiar un filtro se vuelve a la primera tanda
@@ -57,13 +58,13 @@ export default function Estudiantes({ usuario }: { usuario: Usuario }) {
           <button className={condicion === "" ? "on" : ""} onClick={() => setCondicion("")}>Todos</button>
           {Object.entries(CONDICION).map(([k, v]) => <button key={k} className={condicion === k ? "on" : ""} onClick={() => setCondicion(condicion === k ? "" : k)}>{v}</button>)}
         </div>
-        <button className="pildora" aria-pressed={soloDeuda} onClick={() => setSoloDeuda(!soloDeuda)}>Solo con deuda</button>
+        {!esDocente && <button className="pildora" aria-pressed={soloDeuda} onClick={() => setSoloDeuda(!soloDeuda)}>Solo con deuda</button>}
         <span className="pie" style={{ margin: "0 0 0 auto" }} role="status">{cargando ? "Buscando…" : `Mostrando ${datos.filas.length} de ${datos.total}`}</span>
       </div>
       {error && <div className="aviso error">{error}</div>}
       <section className="panel">
         <table className="tabla-est">
-          <thead><tr><th>Estudiante</th><th>Condición</th><th>Grado / Aula</th><th>Matrícula 2027</th><th className="num">Deuda</th><th /></tr></thead>
+          <thead><tr><th>Estudiante</th><th>Condición</th><th>Grado / Aula</th><th>Matrícula 2027</th>{!esDocente && <th className="num">Deuda</th>}<th /></tr></thead>
           <tbody>
             {filas.map((f) => (
               <tr key={f.id} className="fila" onClick={() => nav(`/estudiantes/${f.id}`)}>
@@ -72,7 +73,7 @@ export default function Estudiantes({ usuario }: { usuario: Usuario }) {
                 <td><span className="chip">{CONDICION[f.condicion]}</span>{f.origen === "HISTORICO" && <> <span className="chip naranja">Histórico</span></>}</td>
                 <td>{f.grado ? <>{f.grado}<span className="concepto-sub">Aula {f.aula}</span></> : "—"}</td>
                 <td>{f.estadoMatricula === "CONFIRMADA" ? <span className="chip verde">Confirmada</span> : f.estadoMatricula === "BORRADOR" ? <span className="chip naranja">Borrador</span> : <span className="chip">Sin matrícula</span>}</td>
-                <td className="num">{deuda(f) ? <b style={{ color: "#b3171c" }}>{money(f.deuda2026)}</b> : <span className="chip verde">Al día</span>}</td>
+                {!esDocente && <td className="num">{deuda(f) ? <b style={{ color: "#b3171c" }}>{money(f.deuda2026)}</b> : <span className="chip verde">Al día</span>}</td>}
                 <td className="ir" aria-hidden="true">›</td>
               </tr>
             ))}
