@@ -12,11 +12,14 @@ const mes = (v: string) => {
 export default function Dashboard() {
   const [d, setD] = useState<any>(null);
   const columnasRef = useRef<HTMLDivElement>(null);
-  const [tope, setTope] = useState({ ini: true, fin: true });
-  const medirTope = () => { const e = columnasRef.current; if (e) setTope({ ini: e.scrollLeft <= 2, fin: e.scrollLeft + e.clientWidth >= e.scrollWidth - 2 }); };
+  const [tope, setTope] = useState({ ini: true, fin: true, hay: false });
+  const medirTope = () => { const e = columnasRef.current; if (e) setTope({ ini: e.scrollLeft <= 2, fin: e.scrollLeft + e.clientWidth >= e.scrollWidth - 2, hay: e.scrollWidth > e.clientWidth + 2 }); };
   const desplazar = (dir: number) => columnasRef.current?.scrollBy({ left: dir * 280, behavior: "smooth" });
   // Al cargar, se muestran primero los meses más recientes.
-  useEffect(() => { const e = columnasRef.current; if (e) { e.scrollLeft = e.scrollWidth; medirTope(); } }, [d]);
+  useEffect(() => {
+    const e = columnasRef.current; if (e) { e.scrollLeft = e.scrollWidth; medirTope(); }
+    window.addEventListener("resize", medirTope); return () => window.removeEventListener("resize", medirTope);
+  }, [d]);
   const [catalogo, setCatalogo] = useState<any>(null);
   const [fechaCorte, setFechaCorte] = useState("");
   const [gradoId, setGradoId] = useState("");
@@ -91,13 +94,13 @@ export default function Dashboard() {
         <div className="paneles">
           <section className="panel estira"><header><h2>Recaudación mensual</h2><small>{(d.recaudacionMensual ?? []).length} mes(es) con pagos</small></header><div className="cuerpo">
             {(d.recaudacionMensual ?? []).length ? <div className="columnas-wrap">
-              <button className="flecha izq no-imprimir" onClick={() => desplazar(-1)} disabled={tope.ini} aria-label="Ver meses anteriores">‹</button>
+              {tope.hay && <button className="flecha izq no-imprimir" onClick={() => desplazar(-1)} disabled={tope.ini} aria-label="Ver meses anteriores">‹</button>}
               <div className="columnas" role="list" tabIndex={0} aria-label="Recaudación por mes, desplácese para ver más meses" ref={columnasRef} onScroll={medirTope}>
               {d.recaudacionMensual.map((x: any) => <div key={x.mes} role="listitem" className={`col ${x.monto === maxMes ? "max" : ""}`} title={`${money(x.monto)} · ${x.pagos} pago(s)`}>
                 <b>{money(x.monto).replace("S/ ", "")}</b><div className="alto"><i style={{ height: `${Math.max(2, (x.monto / maxMes) * 100)}%` }} /></div><span>{mes(x.mes)}</span>
               </div>)}
             </div>
-              <button className="flecha der no-imprimir" onClick={() => desplazar(1)} disabled={tope.fin} aria-label="Ver meses siguientes">›</button>
+              {tope.hay && <button className="flecha der no-imprimir" onClick={() => desplazar(1)} disabled={tope.fin} aria-label="Ver meses siguientes">›</button>}
             </div> : <Vacio bien={false} titulo="Sin pagos en el periodo" texto="Cuando se registren pagos aparecerán aquí por mes." />}
           </div></section>
 
