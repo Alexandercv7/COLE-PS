@@ -17,6 +17,32 @@ const normalizar = (s: string) => s
   .normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "");
 
+/** Temas del sistema sobre los que el asistente puede responder. */
+const TEMAS_SISTEMA = [
+  "alumn", "estudiant", "matricul", "pago", "pagar", "deud", "moros", "recaud", "cuota", "vencid", "descuent", "pension",
+  "aula", "grado", "nivel", "inicial", "primaria", "aforo", "vacante", "reporte", "informe", "indicador", "dashboard",
+  "tablero", "comprobante", "voucher", "usuario", "clave", "contrasena", "sistema", "sgp", "asistente", "colegio",
+  "institucion", "hermano", "beneficio", "docente", "apoderado", "documento", "checklist", "banco", "operacion", "tramo",
+  "cumplimiento", "promotoria", "direccion", "administracion", "auditoria", "periodo", "compar", "cobr", "ingreso",
+  "adeuda", "debe", "impag", "pendiente", "atras", "condicion", "reingres", "ano lectivo",
+];
+const SALUDOS = /^(hola|buen[oa]s?|gracias|ayuda|que puedes|que sabes|como funciona|para que sirves|quien eres)/;
+
+/** Indica si la pregunta trata del SGP-MPS. Las demás se rechazan sin consultar al proveedor externo. */
+export function esConsultaDelSistema(pregunta: string): boolean {
+  const t = normalizar(pregunta).trim();
+  if (!t) return false;
+  if (SALUDOS.test(t)) return true;
+  if (/\b\d{8}\b/.test(pregunta) || /\bE2027-\d{4}\b/i.test(pregunta)) return true;
+  return TEMAS_SISTEMA.some((k) => t.includes(k)) || /\b(rol|roles|mes|meses|antiguos?|nuevos?)\b/.test(t);
+}
+
+export const MENSAJE_FUERA_DE_ALCANCE =
+  "Solo respondo consultas sobre el SGP-MPS 2027 de la institución. " +
+  "Puedo consultar alumnos matriculados, deudores, recaudación, morosidad, comparar periodos o generar un reporte. " +
+  "Ejemplos: “¿Cuántos alumnos hay matriculados?”, “¿Quiénes son los principales deudores?”, " +
+  "“¿Cuánto se recaudó al 15/06/2027?”.";
+
 /** Detecta si la pregunta menciona el nombre de un alumno activo. */
 export async function mencionaAlumno(db: Db, pregunta: string): Promise<boolean> {
   const t = normalizar(pregunta);

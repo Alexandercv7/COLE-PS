@@ -5,7 +5,7 @@ import { desc, eq } from "drizzle-orm";
 import { schema, type Db } from "../db/client";
 import { auditar } from "../lib/audit";
 import { fechaSistema } from "../lib/env";
-import { detectarFiltro, ejemplosIA, esConsultaEstudiante, fechasEnPregunta, mencionaAlumno, responderLocal } from "../lib/iaLocal";
+import { detectarFiltro, ejemplosIA, esConsultaDelSistema, esConsultaEstudiante, fechasEnPregunta, MENSAJE_FUERA_DE_ALCANCE, mencionaAlumno, responderLocal } from "../lib/iaLocal";
 import { HERRAMIENTAS_IA } from "../lib/iaTools";
 import { probarProveedor, responderExterno } from "../lib/iaExterno";
 import { cifrarSecreto, descifrarSecreto } from "../lib/secretos";
@@ -241,6 +241,23 @@ ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema
   // Las consultas individuales de alumnos se resuelven en local y nunca se envían al proveedor externo.
   const consultaIndividual = esConsultaEstudiante(d.pregunta) || await mencionaAlumno(db, d.pregunta);
   const usarExterna = externa && !consultaIndividual;
+  if (!consultaIndividual && !esConsultaDelSistema(d.pregunta)) {
+    const inicioFuera = Date.now();
+    const [fuera] = await db.insert(schema.consultasIa).values({
+      usuarioId: u.id, usuarioDni: u.dni, pregunta: d.pregunta, respuesta: MENSAJE_FUERA_DE_ALCANCE,
+      proveedor: "LOCAL", modo: "FUERA_DE_ALCANCE", herramientas: [] as never, duracionMs: Date.now() - inicioFuera,
+    }).returning({ id: schema.consultasIa.id });
+    await auditar(db, {
+      usuarioId: u.id, usuarioDni: u.dni, accion: "IA_CONSULTA", entidad: "consulta_ia", entidadId: fuera!.id,
+      detalle: { pregunta: d.pregunta, herramientas: [], modo: "FUERA_DE_ALCANCE", proveedor: "LOCAL", consultaIndividual },
+      ip: ipDe(c),
+    });
+    return c.json({
+      id: fuera!.id, fechaCorte, respuesta: MENSAJE_FUERA_DE_ALCANCE, herramienta: null, herramientas: [], datos: null,
+      fuente: { herramienta: null, herramientas: [], fechaCorte, filtros: { gradoId: d.gradoId ?? null, aulaId: d.aulaId ?? null, aulasPermitidas: aulasPermitidas ?? null }, modo: "FUERA_DE_ALCANCE", proveedor: "LOCAL" },
+      modo: "FUERA_DE_ALCANCE", proveedor: "LOCAL", iaExterna: false, aviso: null, duracionMs: Date.now() - inicioFuera,
+    });
+  }
   const inicio = Date.now();
 
   let respuesta: string;
@@ -265,7 +282,7 @@ ia.post("/consultar", requiereRol(...LECTURA), zValidator("json", consultaSchema
       });
       respuesta = r.respuesta;
       herramientas = r.herramientas;
-      datos = r.datos;
+      datos = r.datos[0] ?? null;   // mismo formato que el modo local: un objeto, no una lista
       modo = "EXTERNO";
       proveedor = config!.proveedor;
     } catch (err) {
