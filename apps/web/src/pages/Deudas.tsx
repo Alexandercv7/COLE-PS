@@ -4,10 +4,15 @@ import { Kpi, Vacio, money, fecha, pct, ordenGrado, nombreConceptoDeuda } from "
 import { AccionesReporte, CabeceraImpresion } from "../components/Reporte";
 import type { Hoja } from "../lib/xlsx";
 
+const per = (d: any) => (d.fechaInicio ? `del ${fecha(d.fechaInicio)} al ${fecha(d.fechaFin ?? d.fechaCorte)}` : `al ${fecha(d.fechaFin ?? d.fechaCorte)}`);
+
 export default function Deudas() {
   const [d, setD] = useState<any>(null);
   const [catalogo, setCatalogo] = useState<any>(null);
-  const [fechaCorte, setFechaCorte] = useState("");
+  const [fechaCorte, setFechaCorte] = useState(""); // fin del periodo
+  const [fechaInicio, setFechaInicio] = useState(""); // vacío = desde el comienzo
+  const rangoInvalido = !!fechaInicio && !!fechaCorte && fechaInicio > fechaCorte;
+  const periodo = fechaInicio ? `del ${fecha(fechaInicio)} al ${fecha(fechaCorte)}` : `al ${fecha(fechaCorte)}`;
   const [gradoId, setGradoId] = useState("");
   const [aulaId, setAulaId] = useState("");
   const [tramo, setTramo] = useState("");
@@ -21,14 +26,14 @@ export default function Deudas() {
   }, []);
 
   useEffect(() => {
-    if (!fechaCorte) return;
+    if (!fechaCorte || rangoInvalido) return;
     let activo = true;
-    const qs = new URLSearchParams({ fechaCorte, ...(gradoId ? { gradoId } : {}), ...(aulaId ? { aulaId } : {}), ...(tramo ? { tramo } : {}) }).toString();
+    const qs = new URLSearchParams({ fechaFin: fechaCorte, ...(fechaInicio ? { fechaInicio } : {}), ...(gradoId ? { gradoId } : {}), ...(aulaId ? { aulaId } : {}), ...(tramo ? { tramo } : {}) }).toString();
     api("GET", `/api/deudas?${qs}`)
       .then((r) => { if (activo) setD(r); })
       .catch((e) => { if (activo) setError(e.message); });
     return () => { activo = false; };
-  }, [fechaCorte, gradoId, aulaId, tramo]);
+  }, [fechaCorte, fechaInicio, rangoInvalido, gradoId, aulaId, tramo]);
 
   const aulas = (catalogo?.aulas ?? []).filter((a: any) => !gradoId || String(a.gradoId) === gradoId);
   const tramos: any[] = d?.resumen?.porTramo ?? [];
@@ -51,9 +56,11 @@ export default function Deudas() {
       <AccionesReporte archivo="deudas-morosidad" hojas={hojas} deshabilitado={!d} />
     </div>
     <div className="contenido">
-      <CabeceraImpresion titulo="Deudas y morosidad · Cuotas vencidas" detalle={[`Corte al ${fecha(fechaCorte)}`, gradoId ? (catalogo?.grados ?? []).find((g: any) => String(g.id) === gradoId)?.nombre : "Todos los grados", aulaId ? `Aula ${(catalogo?.aulas ?? []).find((a: any) => String(a.id) === aulaId)?.codigo}` : "Todas las aulas", tramo ? `Tramo ${tramo} días` : "Todos los tramos"]} />
+      <CabeceraImpresion titulo="Deudas y morosidad · Cuotas vencidas" detalle={[`Periodo ${periodo}`, gradoId ? (catalogo?.grados ?? []).find((g: any) => String(g.id) === gradoId)?.nombre : "Todos los grados", aulaId ? `Aula ${(catalogo?.aulas ?? []).find((a: any) => String(a.id) === aulaId)?.codigo}` : "Todas las aulas", tramo ? `Tramo ${tramo} días` : "Todos los tramos"]} />
       <div className="barra-filtros no-imprimir">
-        <label className="f">Fecha de corte<input type="date" value={fechaCorte} onChange={(e) => setFechaCorte(e.target.value)} /></label>
+        <label className="f">Desde<input type="date" value={fechaInicio} max={fechaCorte || undefined} onChange={(e) => setFechaInicio(e.target.value)} /></label>
+        <label className="f">Hasta<input type="date" value={fechaCorte} min={fechaInicio || undefined} onChange={(e) => setFechaCorte(e.target.value)} /></label>
+        {fechaInicio && <button className="btn suave" onClick={() => setFechaInicio("")} title="Ver desde el comienzo del año lectivo">Quitar fecha inicial</button>}
         <label className="f">Grado<select value={gradoId} onChange={(e) => { setGradoId(e.target.value); setAulaId(""); }}>
           <option value="">Todos los grados</option>
           {(catalogo?.grados ?? []).map((g: any) => <option key={g.id} value={g.id}>{g.nombre}</option>)}
@@ -66,17 +73,18 @@ export default function Deudas() {
           <option value="">Todos los tramos</option><option value="1-30">1 a 30 días</option><option value="31-60">31 a 60 días</option><option value="61+">61 días o más</option>
         </select></label>
       </div>
+      {rangoInvalido && <div className="aviso error" role="alert">La fecha inicial no puede ser posterior a la fecha final.</div>}
       {error && <div className="aviso error">{error}</div>}
       {d && (<>
         <div className="kpis con-hero">
-          <Kpi hero etiqueta="Deuda vencida" valor={money(d.resumen.totalVencido)} nota={hayDeuda ? `al ${fecha(d.fechaCorte)}` : `Sin atrasos al ${fecha(d.fechaCorte)}`} />
+          <Kpi hero etiqueta="Deuda vencida" valor={money(d.resumen.totalVencido)} nota={hayDeuda ? `${per(d)}` : `Sin atrasos ${per(d)}`} />
           <Kpi etiqueta="Cuotas vencidas" valor={d.resumen.cuotasVencidas} />
           <Kpi etiqueta="Estudiantes con deuda" valor={d.resumen.estudiantes} />
           <Kpi etiqueta="Antigüedad promedio" valor={`${d.resumen.promedioDias} días`} tono={d.resumen.promedioDias > 60 ? "alerta" : undefined} />
         </div>
 
         {!hayDeuda && !d.filas.length ? (
-          <section className="panel"><Vacio titulo="Todo al día" texto={`No hay cuotas vencidas al ${fecha(d.fechaCorte)} con los filtros elegidos. Cambie la fecha de corte para ver otro momento.`} /></section>
+          <section className="panel"><Vacio titulo="Todo al día" texto={`No hay cuotas vencidas ${per(d)} con los filtros elegidos. Cambie las fechas para ver otro periodo.`} /></section>
         ) : (<>
           <div className="paneles">
             <section className="panel"><header><h2>Antigüedad de la deuda</h2><small>{money(totalTramos)} en total</small></header><div className="cuerpo">

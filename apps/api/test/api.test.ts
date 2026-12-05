@@ -209,6 +209,32 @@ describe("REQ-08/09/11 pagos y descuentos", () => {
   });
 });
 
+describe("Consultas por rango de fechas (Dashboard y Deudas)", () => {
+  it("Deudas: el inicio acota las cuotas vencidas por fecha de vencimiento", async () => {
+    const todo = (await t.llamar("GET", "/api/deudas?fechaFin=2027-06-15", admin)).body;
+    const rango = (await t.llamar("GET", "/api/deudas?fechaInicio=2027-04-01&fechaFin=2027-06-15", admin)).body;
+    expect(rango.fechaInicio).toBe("2027-04-01");
+    expect(rango.resumen.cuotasVencidas).toBeLessThan(todo.resumen.cuotasVencidas);
+    expect(rango.filas.every((f: { vencimiento: string }) => f.vencimiento >= "2027-04-01" && f.vencimiento < "2027-06-15")).toBe(true);
+    // fechaCorte sigue funcionando como fecha final
+    expect((await t.llamar("GET", "/api/deudas?fechaCorte=2027-06-15", admin)).body.resumen.cuotasVencidas).toBe(todo.resumen.cuotasVencidas);
+  });
+  it("Dashboard: pagos por fecha de operación dentro del periodo", async () => {
+    const todo = (await t.llamar("GET", "/api/bi/resumen?fechaFin=2027-06-15", direccion)).body;
+    const marzo = (await t.llamar("GET", "/api/bi/resumen?fechaInicio=2027-03-01&fechaFin=2027-03-31", direccion)).body;
+    expect(marzo.kpi.recaudacionTotal).toBeGreaterThan(0);
+    expect(marzo.kpi.recaudacionTotal).toBeLessThan(todo.kpi.recaudacionTotal);
+    expect(marzo.recaudacionMensual.every((m: { mes: string }) => m.mes === "2027-03")).toBe(true);
+    const antes = (await t.llamar("GET", "/api/bi/resumen?fechaInicio=2026-01-01&fechaFin=2026-01-31", direccion)).body;
+    expect(antes.kpi.recaudacionTotal).toBe(0);
+  });
+  it("rechaza inicio posterior al fin y fechas mal formadas", async () => {
+    expect((await t.llamar("GET", "/api/deudas?fechaInicio=2027-07-01&fechaFin=2027-06-15", admin)).status).toBe(400);
+    expect((await t.llamar("GET", "/api/bi/resumen?fechaInicio=2027-07-01&fechaFin=2027-06-15", direccion)).status).toBe(400);
+    expect((await t.llamar("GET", "/api/bi/resumen?fechaInicio=ayer", direccion)).status).toBe(400);
+  });
+});
+
 describe("REQ-17 a REQ-22 asistente de IA", () => {
   it("expone el modo local y las siete herramientas autorizadas", async () => {
     const r = await t.llamar("GET", "/api/ia/estado", direccion);

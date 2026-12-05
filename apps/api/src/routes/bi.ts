@@ -65,7 +65,10 @@ async function matriculasBI(db: Db) {
 bi.get("/resumen", async (c) => {
   const db = c.get("db");
   const q = c.req.query();
-  const fechaCorte = q.fechaCorte ?? fechaSistema(c.env);
+  const fechaCorte = q.fechaFin ?? q.fechaCorte ?? fechaSistema(c.env); // fin del periodo
+  const fechaInicio = q.fechaInicio || null; // sin inicio = desde el comienzo del año lectivo
+  if ((fechaInicio && !/^\d{4}-\d{2}-\d{2}$/.test(fechaInicio)) || !/^\d{4}-\d{2}-\d{2}$/.test(fechaCorte)) return c.json({ error: "Fecha no válida." }, 400);
+  if (fechaInicio && fechaInicio > fechaCorte) return c.json({ error: "La fecha de inicio no puede ser posterior a la fecha de fin." }, 400);
   const gradoId = q.gradoId ? Number(q.gradoId) : null;
   const aulaId = q.aulaId ? Number(q.aulaId) : null;
 
@@ -73,8 +76,9 @@ bi.get("/resumen", async (c) => {
   const filtrar = <T extends { gradoId: number; aulaId: number }>(rows: T[]) =>
     rows.filter((r) => (gradoId ? r.gradoId === gradoId : true) && (aulaId ? r.aulaId === aulaId : true));
 
-  const cuotasF = filtrar(cuotas);
-  const pagosF = filtrar(pagos).filter((p) => p.fechaOperacion <= fechaCorte);
+  // Con periodo: los pagos se miden por fecha de operación y las cuotas por fecha de vencimiento dentro del rango.
+  const cuotasF = filtrar(cuotas).filter((x) => !fechaInicio || (x.vencimiento >= fechaInicio && x.vencimiento <= fechaCorte));
+  const pagosF = filtrar(pagos).filter((p) => p.fechaOperacion <= fechaCorte && (!fechaInicio || p.fechaOperacion >= fechaInicio));
   const matriculasF = filtrar(matriculas);
 
   const totalEmitido = r2(cuotasF.reduce((s, c) => s + Math.max(0, n(c.montoBase) - n(c.descuento)), 0));
@@ -136,7 +140,7 @@ bi.get("/resumen", async (c) => {
   const tardios = pagosF.filter((p) => p.fechaOperacion > p.vencimiento);
 
   return c.json({
-    fechaCorte,
+    fechaCorte, fechaInicio, fechaFin: fechaCorte,
     filtros: { gradoId, aulaId },
     kpi: {
       recaudacionTotal: totalPagado,

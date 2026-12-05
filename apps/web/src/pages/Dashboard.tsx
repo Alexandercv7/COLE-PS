@@ -9,6 +9,8 @@ const mes = (v: string) => {
   return new Date(Number(a), Number(m) - 1, 1).toLocaleDateString("es-PE", { month: "short", year: "numeric" });
 };
 
+const per = (d: any) => (d.fechaInicio ? `del ${fecha(d.fechaInicio)} al ${fecha(d.fechaFin ?? d.fechaCorte)}` : `al ${fecha(d.fechaFin ?? d.fechaCorte)}`);
+
 export default function Dashboard() {
   const [d, setD] = useState<any>(null);
   const columnasRef = useRef<HTMLDivElement>(null);
@@ -21,7 +23,10 @@ export default function Dashboard() {
     window.addEventListener("resize", medirTope); return () => window.removeEventListener("resize", medirTope);
   }, [d]);
   const [catalogo, setCatalogo] = useState<any>(null);
-  const [fechaCorte, setFechaCorte] = useState("");
+  const [fechaCorte, setFechaCorte] = useState(""); // fin del periodo
+  const [fechaInicio, setFechaInicio] = useState(""); // vacío = desde el comienzo
+  const rangoInvalido = !!fechaInicio && !!fechaCorte && fechaInicio > fechaCorte;
+  const periodo = fechaInicio ? `del ${fecha(fechaInicio)} al ${fecha(fechaCorte)}` : `al ${fecha(fechaCorte)}`;
   const [gradoId, setGradoId] = useState("");
   const [aulaId, setAulaId] = useState("");
   const [error, setError] = useState("");
@@ -34,14 +39,14 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
-    if (!fechaCorte) return;
+    if (!fechaCorte || rangoInvalido) return;
     let activo = true;
-    const qs = new URLSearchParams({ fechaCorte, ...(gradoId ? { gradoId } : {}), ...(aulaId ? { aulaId } : {}) }).toString();
+    const qs = new URLSearchParams({ fechaFin: fechaCorte, ...(fechaInicio ? { fechaInicio } : {}), ...(gradoId ? { gradoId } : {}), ...(aulaId ? { aulaId } : {}) }).toString();
     api("GET", `/api/bi/resumen?${qs}`)
       .then((r) => { if (activo) setD(r); })
       .catch((e) => { if (activo) setError(e.message); });
     return () => { activo = false; };
-  }, [fechaCorte, gradoId, aulaId]);
+  }, [fechaCorte, fechaInicio, rangoInvalido, gradoId, aulaId]);
 
   const aulas = (catalogo?.aulas ?? []).filter((a: any) => !gradoId || String(a.gradoId) === gradoId);
   const maxMes = Math.max(1, ...(d?.recaudacionMensual ?? []).map((x: any) => x.monto));
@@ -52,8 +57,8 @@ export default function Dashboard() {
   const nPagos = (d?.pagos?.puntuales ?? 0) + (d?.pagos?.tardios ?? 0);
   const vencida = Number(d?.kpi?.deudaVencida ?? 0);
   const hojas = (): Hoja[] => !d ? [] : [
-    { nombre: "Indicadores", columnas: [{ titulo: "Indicador", ancho: 30 }, { titulo: "Valor", tipo: "decimal", ancho: 16 }, { titulo: "Unidad" }, { titulo: "Corte", tipo: "fecha" }],
-      filas: [["Recaudación total", d.kpi.recaudacionTotal, "S/", d.fechaCorte], ["Deuda pendiente", d.kpi.deudaPendiente, "S/", d.fechaCorte], ["Deuda vencida", d.kpi.deudaVencida, "S/", d.fechaCorte], ["Tasa de morosidad", d.kpi.tasaMorosidad, "%", d.fechaCorte], ["Cumplimiento de cuotas", d.kpi.cumplimiento, "%", d.fechaCorte], ["Alumnos matriculados", d.kpi.alumnosMatriculados, "alumnos", d.fechaCorte], ["Pagos registrados", d.kpi.pagosRegistrados, "pagos", d.fechaCorte]] },
+    { nombre: "Indicadores", columnas: [{ titulo: "Indicador", ancho: 30 }, { titulo: "Valor", tipo: "decimal", ancho: 16 }, { titulo: "Unidad" }, { titulo: "Periodo", ancho: 30 }],
+      filas: [["Recaudación total", d.kpi.recaudacionTotal, "S/", per(d)], ["Deuda pendiente", d.kpi.deudaPendiente, "S/", per(d)], ["Deuda vencida", d.kpi.deudaVencida, "S/", per(d)], ["Tasa de morosidad", d.kpi.tasaMorosidad, "%", d.fechaCorte], ["Cumplimiento de cuotas", d.kpi.cumplimiento, "%", d.fechaCorte], ["Alumnos matriculados", d.kpi.alumnosMatriculados, "alumnos", d.fechaCorte], ["Pagos registrados", d.kpi.pagosRegistrados, "pagos", d.fechaCorte]] },
     { nombre: "Recaudación mensual", columnas: [{ titulo: "Mes", ancho: 14 }, { titulo: "Monto", tipo: "moneda" }, { titulo: "Pagos", tipo: "entero" }], filas: (d.recaudacionMensual ?? []).map((x: any) => [mes(x.mes), x.monto, x.pagos]) },
     { nombre: "Por grado", columnas: [{ titulo: "Grado", ancho: 18 }, { titulo: "Alumnos", tipo: "entero" }, { titulo: "Aforo", tipo: "entero" }, { titulo: "Recaudado", tipo: "moneda" }, { titulo: "Pendiente", tipo: "moneda" }, { titulo: "% cobrado", tipo: "entero" }],
       filas: grados.map((x: any) => [x.grado, x.alumnos, x.aforo, x.recaudado, x.deuda, pct(Number(x.recaudado), Number(x.recaudado) + Number(x.deuda))]) },
@@ -68,9 +73,11 @@ export default function Dashboard() {
       <AccionesReporte archivo="dashboard-bi" hojas={hojas} deshabilitado={!d} />
     </div>
     <div className="contenido">
-      <CabeceraImpresion titulo="Dashboard BI · Recaudación y morosidad" detalle={[`Corte al ${fecha(fechaCorte)}`, gradoId ? (catalogo?.grados ?? []).find((g: any) => String(g.id) === gradoId)?.nombre : "Todos los grados", aulaId ? `Aula ${(catalogo?.aulas ?? []).find((a: any) => String(a.id) === aulaId)?.codigo}` : "Todas las aulas"]} />
+      <CabeceraImpresion titulo="Dashboard BI · Recaudación y morosidad" detalle={[`Periodo ${periodo}`, gradoId ? (catalogo?.grados ?? []).find((g: any) => String(g.id) === gradoId)?.nombre : "Todos los grados", aulaId ? `Aula ${(catalogo?.aulas ?? []).find((a: any) => String(a.id) === aulaId)?.codigo}` : "Todas las aulas"]} />
       <div className="barra-filtros no-imprimir">
-        <label className="f">Fecha de corte<input type="date" value={fechaCorte} onChange={(e) => setFechaCorte(e.target.value)} /></label>
+        <label className="f">Desde<input type="date" value={fechaInicio} max={fechaCorte || undefined} onChange={(e) => setFechaInicio(e.target.value)} /></label>
+        <label className="f">Hasta<input type="date" value={fechaCorte} min={fechaInicio || undefined} onChange={(e) => setFechaCorte(e.target.value)} /></label>
+        {fechaInicio && <button className="btn suave" onClick={() => setFechaInicio("")} title="Ver desde el comienzo del año lectivo">Quitar fecha inicial</button>}
         <label className="f">Grado<select value={gradoId} onChange={(e) => { setGradoId(e.target.value); setAulaId(""); }}>
           <option value="">Todos los grados</option>
           {(catalogo?.grados ?? []).map((g: any) => <option key={g.id} value={g.id}>{g.nombre}</option>)}
@@ -80,10 +87,11 @@ export default function Dashboard() {
           {aulas.map((a: any) => <option key={a.id} value={a.id}>{a.codigo} — {a.grado}</option>)}
         </select></label>
       </div>
+      {rangoInvalido && <div className="aviso error" role="alert">La fecha inicial no puede ser posterior a la fecha final.</div>}
       {error && <div className="aviso error">{error}</div>}
       {d && (<>
         <div className="kpis con-hero">
-          <Kpi hero etiqueta="Recaudación total" valor={money(d.kpi.recaudacionTotal)} nota={`al ${fecha(d.fechaCorte)} · ${d.kpi.pagosRegistrados} pago(s) registrados`} />
+          <Kpi hero etiqueta="Recaudación total" valor={money(d.kpi.recaudacionTotal)} nota={`${per(d)} · ${d.kpi.pagosRegistrados} pago(s) registrados`} />
           <Kpi etiqueta="Deuda pendiente" valor={money(d.kpi.deudaPendiente)} nota="Cuotas por cobrar del año" />
           <Kpi etiqueta="Deuda vencida" valor={money(d.kpi.deudaVencida)} tono={vencida > 0 ? "alerta" : "bien"} nota={vencida > 0 ? "Requiere gestión de cobranza" : "Sin atrasos al corte"} />
           <Kpi etiqueta="Tasa de morosidad" valor={`${d.kpi.tasaMorosidad} %`} avance={Number(d.kpi.tasaMorosidad)} />
@@ -123,7 +131,7 @@ export default function Dashboard() {
                 {tramos.filter((t) => t.monto > 0).map((t) => <i key={t.tramo} style={{ width: `${(t.monto / totalTramos) * 100}%`, background: COLOR[t.tramo] }} />)}
               </div>
               <div className="tramos">{tramos.map((t) => <div className="tramo" key={t.tramo}><i style={{ background: COLOR[t.tramo] }} /><span>{t.tramo} días <small>· {t.cantidad} cuota(s)</small></span><small>{pct(Number(t.monto), totalTramos)} %</small><b>{money(t.monto)}</b></div>)}</div>
-            </> : <Vacio titulo="Sin deuda vencida" texto={`Ninguna cuota está atrasada al ${fecha(d.fechaCorte)}.`} />}
+            </> : <Vacio titulo="Sin deuda vencida" texto={`Ninguna cuota está atrasada ${per(d)}.`} />}
           </div></section>
 
           <section className="panel"><header><h2>Pagos puntuales y tardíos</h2><small>Fecha de operación frente al vencimiento</small></header><div className="cuerpo">
@@ -144,7 +152,7 @@ export default function Dashboard() {
             : <Vacio titulo="Sin deuda vencida en este filtro" texto="No hay estudiantes con cuotas atrasadas." />}
         </section>
 
-        <div className="pie">Corte: {fecha(d.fechaCorte)} · {d.kpi.pagosRegistrados} pago(s) registrados · {d.cuotasVencidasEmitidas} cuota(s) con vencimiento al corte.</div>
+        <div className="pie">Periodo: {per(d)} · {d.kpi.pagosRegistrados} pago(s) registrados · {d.cuotasVencidasEmitidas} cuota(s) con vencimiento en el periodo.</div>
       </>)}
     </div>
   </>);
